@@ -64,5 +64,65 @@ docker() {
                     self.assertEqual(calls.exists(), copy)
 
 
+    def test_signer_requires_the_owner_run_and_unambiguous_push_digest(self):
+        import json
+        import re
+
+        step = WORKFLOW.split('      - name: Bind the release manifest', 1)[1]
+        step = step.split('        run: |\n', 1)[1].split('      - uses:', 1)[0]
+        script = textwrap.dedent(step)
+        workflow = re.search(r'\.path == "([^"]+)"', script)[1]
+        branch = 'v1.2.3' if '.head_branch == $version' in script else 'main'
+        revision = 'a' * 40
+        digest = 'sha256:' + 'b' * 64
+        mock = r'''
+gh() {
+  case "$*" in
+    *'/git/ref/tags/'*) printf 'refs/tags/%s\n' "$VERSION_TAG" ;;
+    *'/actions/workflows/release-admission.yml/runs'*)
+      printf '%s\n' "$RELEASE_ADMISSION" ;;
+    *'/attempts/1/jobs'*) printf '%s\n' "$JOBS" ;;
+    *'/actions/runs/17') printf '%s\n' "$QUALIFICATION_RUN" ;;
+    *'/commits/v1.2.3 '*) printf '%s\n' "$FIXTURE_SHA" ;;
+    *) return 4 ;;
+  esac
+}
+'''
+        qualification = {
+            'head_sha': revision, 'head_branch': branch, 'event': 'push',
+            'path': workflow, 'conclusion': 'success', 'run_attempt': 1,
+        }
+        admission = {'workflow_runs': [{
+            'id': 3, 'event': 'push', 'head_sha': revision,
+            'head_branch': 'v1.2.3', 'conclusion': 'success',
+        }]}
+        job = {'name': f'Qualified OCI {digest}', 'conclusion': 'success'}
+        for label, meta, jobs, expected in (
+                ('matching', qualification, [job], True),
+                ('wrong workflow', {**qualification, 'path': '.github/workflows/pr.yml'}, [job], False),
+                ('wrong source', {**qualification, 'head_sha': 'd' * 40}, [job], False),
+                ('failed run', {**qualification, 'conclusion': 'failure'}, [job], False),
+                ('duplicate digest', qualification, [job, job], False),
+                ('no qualifying job', qualification, [], False)):
+            with self.subTest(label=label), tempfile.TemporaryDirectory() as temp:
+                out = Path(temp) / 'job-output'
+                result = subprocess.run(
+                    ['bash', '-euo', 'pipefail', '-c', mock + script],
+                    env={'VERSION_TAG': 'v1.2.3', 'TEST_RUN': '17',
+                         'GITHUB_REPOSITORY': 'fixture/owner', 'GITHUB_RUN_ID': '20', 'GITHUB_RUN_ATTEMPT': '1',
+                         'RUNNER_TEMP': temp, 'GITHUB_OUTPUT': str(out), 'FIXTURE_SHA': revision,
+                         'RELEASE_ADMISSION': json.dumps([admission]),
+                         'QUALIFICATION_RUN': json.dumps(meta), 'JOBS': json.dumps([{'jobs': jobs}])},
+                    capture_output=True, text=True, check=False,
+                )
+                self.assertEqual(result.returncode == 0, expected, result.stderr)
+                self.assertEqual(out.exists(), expected)
+                if expected:
+                    self.assertIn(f'digest={digest}', out.read_text())
+                    manifest = json.loads((Path(temp) / 'acr-release-20-1/runtime-release-manifest.json').read_text())
+                    self.assertEqual((manifest['source_sha'], manifest['version'], manifest['digest']),
+                                     (revision, 'v1.2.3', digest))
+
+
 if __name__ == '__main__':
     unittest.main()
