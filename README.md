@@ -193,16 +193,16 @@ MIT. Copyright 2026 Fyber Labs. See `LICENSE`.
 ## Verify an Azure runtime release
 
 The main-only **Publish the qualified runtime version to Azure** workflow
-copies an existing GHCR version tag to `acrfybercg47.azurecr.io/hypermesh-pricing`.
-Use the authorized `vX.Y.Z` and the successful `release.yml` run that recorded
-the version's source commit and TEST image digest. The workflow saves an
-attested `runtime-release-manifest.json` in its Actions artifacts.
+publishes the qualified image under the authorized `vX.Y.Z` in the release
+registry. Supply the successful tagged release run that tested and published the GHCR version.
+The publisher records the attested manifest in its successful run summary.
 
-Download that manifest from the successful mirror run and verify it:
+Decode the base64 value labeled `ACR manifest base64` in that summary:
 
 ```sh
-gh attestation verify runtime-release-manifest.json --repo "$(jq -r .repository runtime-release-manifest.json)" \
-  --signer-workflow "$(jq -r .repository runtime-release-manifest.json)/.github/workflows/publish-azure-runtime.yml" \
+printf '%s' "$MANIFEST_BASE64" | base64 -d > runtime-release-manifest.json
+gh attestation verify runtime-release-manifest.json --repo hyperme-sh/pricing \
+  --signer-workflow hyperme-sh/pricing/.github/workflows/publish-azure-runtime.yml \
   --source-ref refs/heads/main
 ```
 
