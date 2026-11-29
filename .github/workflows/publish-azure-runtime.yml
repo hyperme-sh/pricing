@@ -20,7 +20,7 @@ concurrency:
 jobs:
   sign:
     if: github.ref == 'refs/heads/main'
-    runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted", "linux", "x64", "debrunner"]') || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       actions: read
@@ -62,7 +62,7 @@ jobs:
             --arg test_run_id "$TEST_RUN" --arg acr_repository "hypermesh-pricing" \
             '{schema:1, $repository, $image, $acr_repository, $version, $source_sha, $digest, $test_run_id}' > "$path"
           printf 'digest=%s\npath=%s\nmanifest=%s\n' "$digest" "$path" "$(base64 -w0 "$path")" >> "$GITHUB_OUTPUT"
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: ${{ steps.manifest.outputs.path }}
       - name: Remove job-local files
@@ -73,7 +73,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     needs: sign
     environment: acr-runtime-release
-    runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted", "linux", "x64", "debrunner"]') || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
       attestations: read
@@ -102,7 +102,7 @@ jobs:
             '.version == $version and .digest == $digest and .test_run_id == $run
              and .image == "ghcr.io/hyperme-sh/hypermesh-pricing" and .acr_repository == "hypermesh-pricing"' \
             "$work/runtime-release-manifest.json" >/dev/null
-      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906
+      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
