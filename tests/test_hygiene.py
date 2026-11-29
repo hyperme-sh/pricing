@@ -75,6 +75,9 @@ def test_workflow_actions_are_pinned_to_full_shas():
             ref = match.group(1).strip().strip("'\"")
             line_end = text.find("\n", match.end())
             line = text[match.start(): len(text) if line_end < 0 else line_end]
+            if ref == "./.github/workflows/publish-azure-runtime-image.yml" and path.name == "publish-azure-runtime.yml":
+                assert (ROOT / ref).is_file()
+                continue
             if not pinned.fullmatch(ref):
                 offenders.append(f"{path.relative_to(ROOT)}: {ref}")
             elif not version_comment.search(line):
