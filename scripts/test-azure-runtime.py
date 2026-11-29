@@ -91,8 +91,7 @@ docker() {
 gh() {
   case "$*" in
     *'/git/ref/tags/'*) printf 'refs/tags/%s\n' "$VERSION_TAG" ;;
-    *'/actions/workflows/release-admission.yml/runs'*)
-      printf '%s\n' "$RELEASE_ADMISSION" ;;
+    *"/compare/$FIXTURE_SHA...$GITHUB_SHA?per_page=1") printf '%s\n' "$MAIN_COMPARISON" ;;
     *'/attempts/1/jobs'*) printf '%s\n' "$JOBS" ;;
     *'/actions/runs/17') printf '%s\n' "$QUALIFICATION_RUN" ;;
     *'/commits/v1.2.3 '*) printf '%s\n' "$FIXTURE_SHA" ;;
@@ -104,18 +103,16 @@ gh() {
             'head_sha': revision, 'head_branch': branch, 'event': 'push',
             'path': workflow, 'conclusion': 'success', 'run_attempt': 1,
         }
-        admission = {'workflow_runs': [{
-            'id': 3, 'event': 'push', 'head_sha': revision,
-            'head_branch': 'v1.2.3', 'conclusion': 'success',
-        }]}
+        main_comparison = {'status': 'ahead', 'merge_base_commit': {'sha': revision}}
         job = {'name': f'Qualified OCI {digest}', 'conclusion': 'success'}
-        for label, meta, jobs, expected in (
-                ('matching', qualification, [job], True),
-                ('wrong workflow', {**qualification, 'path': '.github/workflows/pr.yml'}, [job], False),
-                ('wrong source', {**qualification, 'head_sha': 'd' * 40}, [job], False),
-                ('failed run', {**qualification, 'conclusion': 'failure'}, [job], False),
-                ('duplicate digest', qualification, [job, job], False),
-                ('no qualifying job', qualification, [], False)):
+        for label, meta, jobs, comparison, expected in (
+                ('matching', qualification, [job], main_comparison, True),
+                ('off-main source', qualification, [job], {'status': 'diverged', 'merge_base_commit': {'sha': 'c' * 40}}, False),
+                ('wrong workflow', {**qualification, 'path': '.github/workflows/pr.yml'}, [job], main_comparison, False),
+                ('wrong source', {**qualification, 'head_sha': 'd' * 40}, [job], main_comparison, False),
+                ('failed run', {**qualification, 'conclusion': 'failure'}, [job], main_comparison, False),
+                ('duplicate digest', qualification, [job, job], main_comparison, False),
+                ('no qualifying job', qualification, [], main_comparison, False)):
             with self.subTest(label=label), tempfile.TemporaryDirectory() as temp:
                 out = Path(temp) / 'job-output'
                 result = subprocess.run(
@@ -123,7 +120,7 @@ gh() {
                     env={'VERSION_TAG': 'v1.2.3', 'TEST_RUN': '17',
                          'GITHUB_REPOSITORY': 'fixture/owner', 'GITHUB_RUN_ID': '20', 'GITHUB_RUN_ATTEMPT': '1',
                          'RUNNER_TEMP': temp, 'GITHUB_OUTPUT': str(out), 'FIXTURE_SHA': revision,
-                         'RELEASE_ADMISSION': json.dumps([admission]),
+                         'GITHUB_SHA': 'e' * 40, 'MAIN_COMPARISON': json.dumps(comparison),
                          'QUALIFICATION_RUN': json.dumps(meta), 'JOBS': json.dumps([{'jobs': jobs}])},
                     capture_output=True, text=True, check=False,
                 )
