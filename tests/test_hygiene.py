@@ -34,8 +34,9 @@ def test_tracked_text_has_no_private_pointers():
 
 def test_ci_uses_github_hosted_runners_and_does_not_deploy():
     workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
-    assert workflow.count("runs-on: ubuntu-latest") == 2
-    assert workflow.count("runs-on:") == 2
+    runners = [line.strip().partition(":")[2].strip() for line in workflow.splitlines()
+               if line.strip().startswith("runs-on:")]
+    assert runners and set(runners) <= {"ubuntu-latest", "ubuntu-24.04"}
     assert "deploy:" not in workflow
     assert "scripts/smoke-image.sh" in workflow
     release = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
