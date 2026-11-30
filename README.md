@@ -189,3 +189,26 @@ MARKET_SIM_PATH=/path/to/market-sim python scripts/regenerate_fixtures.py
 ## License
 
 MIT. Copyright 2026 Fyber Labs. See `LICENSE`.
+
+## Verify an Azure runtime release
+
+The main-only **Publish the qualified runtime version to Azure** workflow
+publishes the qualified image under the authorized `vX.Y.Z` in the release
+registry. Supply the successful tagged release run that tested and published the GHCR version.
+The publisher records the attested manifest in its successful run summary.
+
+Decode the base64 value labeled `ACR manifest base64` in that summary:
+
+```sh
+printf '%s' "$MANIFEST_BASE64" | base64 -d > runtime-release-manifest.json
+gh attestation verify runtime-release-manifest.json --repo hyperme-sh/pricing \
+  --signer-workflow hyperme-sh/pricing/.github/workflows/publish-azure-runtime.yml \
+  --source-ref refs/heads/main
+```
+
+Confirm that the manifest's `test_run_id` names a successful `release.yml`
+run for `source_sha`. For an authorized promotion, use
+`docker buildx imagetools inspect IMAGE:prod --format '{{printf "%s" .Manifest.Digest}}'`
+or the selected minor tag and repeat for `latest` in both registries. Each
+result must equal the signed manifest's `digest` for the promoted version.
+Deploy and pull using the selected tag.

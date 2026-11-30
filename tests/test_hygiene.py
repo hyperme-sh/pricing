@@ -40,7 +40,9 @@ def test_ci_uses_github_hosted_runners_and_does_not_deploy():
     assert "scripts/smoke-image.sh" in workflow
     release = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
     assert release.count("runs-on: ubuntu-latest") == 1
-    assert release.count("runs-on:") == 1
+    assert release.count("runs-on: ubuntu-24.04") == 1
+    assert release.count("runs-on:") == 2
+    assert "name: Qualified OCI" in release
     assert "deploy:" not in release
     assert "packages: write" in release
     assert "scripts/publish_image.py" in release
@@ -73,6 +75,9 @@ def test_workflow_actions_are_pinned_to_full_shas():
             ref = match.group(1).strip().strip("'\"")
             line_end = text.find("\n", match.end())
             line = text[match.start(): len(text) if line_end < 0 else line_end]
+            if ref == "./.github/workflows/publish-azure-runtime-image.yml" and path.name == "publish-azure-runtime.yml":
+                assert (ROOT / ref).is_file()
+                continue
             if not pinned.fullmatch(ref):
                 offenders.append(f"{path.relative_to(ROOT)}: {ref}")
             elif not version_comment.search(line):

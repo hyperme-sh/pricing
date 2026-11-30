@@ -69,3 +69,15 @@ jobs:
           echo "WARNING: one-time fix: set the package public in the org package settings, or link it to the repo." >&2
           printf '%s\n' "$body" >&2
           exit 0
+
+  acr-qualification:
+    name: Qualified OCI ${{ needs.image.outputs.digest }}
+    needs: image
+    if: github.event_name == 'push' && needs.image.outputs.digest != ''
+    permissions: {}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Confirm the qualified manifest identifier
+        env:
+          DIGEST: ${{ needs.image.outputs.digest }}
+        run: '[[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]'
