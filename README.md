@@ -189,3 +189,9 @@ MARKET_SIM_PATH=/path/to/market-sim python scripts/regenerate_fixtures.py
 ## License
 
 MIT. Copyright 2026 Fyber Labs. See `LICENSE`.
+
+## Container image selection
+
+Container builds and CI select images by version or channel tag. CI checks
+Dockerfiles, Compose files, and workflow image declarations for digest selectors.
+A resolved digest may be recorded as provenance.
