@@ -34,14 +34,15 @@ def test_tracked_text_has_no_private_pointers():
 
 def test_ci_uses_github_hosted_runners_and_does_not_deploy():
     workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
-    runners = [line.strip().partition(":")[2].strip() for line in workflow.splitlines()
-               if line.strip().startswith("runs-on:")]
-    assert runners and set(runners) <= {"ubuntu-latest", "ubuntu-24.04"}
+    assert workflow.count("runs-on: ubuntu-latest") == 2
+    assert workflow.count("runs-on:") == 2
     assert "deploy:" not in workflow
     assert "scripts/smoke-image.sh" in workflow
     release = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
     assert release.count("runs-on: ubuntu-latest") == 1
-    assert release.count("runs-on:") == 1
+    assert release.count("runs-on: ubuntu-24.04") == 1
+    assert release.count("runs-on:") == 2
+    assert "name: Qualified OCI" in release
     assert "deploy:" not in release
     assert "packages: write" in release
     assert "scripts/publish_image.py" in release
@@ -74,6 +75,9 @@ def test_workflow_actions_are_pinned_to_full_shas():
             ref = match.group(1).strip().strip("'\"")
             line_end = text.find("\n", match.end())
             line = text[match.start(): len(text) if line_end < 0 else line_end]
+            if ref == "./.github/workflows/publish-azure-runtime-image.yml" and path.name == "publish-azure-runtime.yml":
+                assert (ROOT / ref).is_file()
+                continue
             if not pinned.fullmatch(ref):
                 offenders.append(f"{path.relative_to(ROOT)}: {ref}")
             elif not version_comment.search(line):
