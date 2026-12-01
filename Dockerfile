@@ -1,4 +1,4 @@
-FROM python:3.13-alpine@sha256:9ef1a599f863231c3d91e941389bfdc4a2d6070557243d54df1a4e57015b960e AS build
+FROM python:3.13-alpine AS build
 WORKDIR /build
 
 COPY pyproject.toml README.md LICENSE ./
@@ -8,7 +8,7 @@ COPY pricing_service ./pricing_service
 RUN python -m venv --without-pip /app/.venv \
     && python -m pip --python /app/.venv install --no-cache-dir ".[service]"
 
-FROM python:3.13-alpine@sha256:9ef1a599f863231c3d91e941389bfdc4a2d6070557243d54df1a4e57015b960e
+FROM python:3.13-alpine
 WORKDIR /app
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
