@@ -52,7 +52,7 @@ def test_ci_uses_github_hosted_runners_and_does_not_deploy():
     assert "permission-pull-requests" not in release
     assert "PANOPTICON_BUMP_APP" not in release
     dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
-    assert "FROM python:3.13-alpine" in dockerfile
+    assert "FROM python:3.15-alpine" in dockerfile
     assert "USER pricing" in dockerfile
     assert "EXPOSE 8080" in dockerfile
     assert 'ENTRYPOINT ["python", "-m", "pricing_service"]' in dockerfile
