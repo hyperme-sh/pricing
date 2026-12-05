@@ -178,7 +178,6 @@ def test_title_body_and_branch():
 def test_pricing_image_ref_accepts_only_this_images_tags():
     assert resolve.pricing_image_ref("ghcr.io/hyperme-sh/hypermesh-pricing:v1.2.3")
     assert resolve.pricing_image_ref("ghcr.io/hyperme-sh/hypermesh-pricing:v1.2.3-rc.1")
-    assert resolve.pricing_image_ref("ghcr.io/hyperme-sh/hypermesh-pricing:main")
     assert resolve.pricing_image_ref("ghcr.io/hyperme-sh/hypermesh-pricing:test")
     sha_tag = "sha-" + ("ab" * 32)
     assert resolve.pricing_image_ref(f"ghcr.io/hyperme-sh/hypermesh-pricing:{sha_tag}")
@@ -187,6 +186,7 @@ def test_pricing_image_ref_accepts_only_this_images_tags():
         "ghcr.io/hyperme-sh/hypermesh-pricing:v1.2.3;rm",
         "ghcr.io/hyperme-sh/hypermesh-pricing:sha-abc",
         "ghcr.io/hyperme-sh/hypermesh-pricing:latest",
+        "ghcr.io/hyperme-sh/hypermesh-pricing:main",
     ):
         with pytest.raises(ValueError):
             resolve.pricing_image_ref(bad)

@@ -7,7 +7,7 @@ on:
     tags:
       - "v*"
 
-# Public repository. Main pushes advance the moving test and main channels.
+# Public repository. Main pushes advance the moving TEST channel.
 # Downloadable image provenance remains the verified digest and source tag.
 permissions:
   contents: read
