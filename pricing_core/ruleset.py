@@ -20,11 +20,19 @@ from pricing_core.money import D, parse_decimal
 from pricing_core.transparency import choose_active, customer_visible, known_parameter_paths, public_lines
 
 # Bump only by shipping a new file. Tests pin the bytes of each published name.
-PUBLISHED_VERSIONS = ("2026-09-25.1", "2026-09-25.2")
+_PUBLISHED_FILES = {
+    "2026-09-25.1": "2026-09-25.1.json",
+    "2026-09-25.2": "2026-09-25.2.json",
+}
+PUBLISHED_VERSIONS = tuple(_PUBLISHED_FILES)
 
 
 class RulesetError(ValueError):
     """The ruleset file is missing, malformed, or fails the schema check."""
+
+
+class RulesetNotFound(RulesetError):
+    """The requested or active ruleset is unavailable."""
 
 
 @dataclass(frozen=True)
@@ -95,7 +103,7 @@ def active_version(as_of: datetime, *, root: Path | None = None) -> str:
     directory = root or ruleset_dir()
     entries: list[tuple[str, datetime]] = []
     for version in PUBLISHED_VERSIONS:
-        path = directory / f"{version}.json"
+        path = directory / _PUBLISHED_FILES[version]
         if not path.is_file():
             continue
         loaded = load_ruleset(version, root=directory)
@@ -103,7 +111,7 @@ def active_version(as_of: datetime, *, root: Path | None = None) -> str:
     try:
         return choose_active(entries, as_of)
     except ValueError as exc:
-        raise RulesetError(str(exc)) from exc
+        raise RulesetNotFound(str(exc)) from exc
 
 
 def load_ruleset(version: str | None = None, *, root: Path | None = None) -> Ruleset:
@@ -115,16 +123,23 @@ def load_ruleset(version: str | None = None, *, root: Path | None = None) -> Rul
     if version is None:
         version = active_version(datetime.now(timezone.utc), root=root)
     chosen = version
-    if chosen not in PUBLISHED_VERSIONS:
-        raise RulesetError(f"unknown ruleset version {chosen!r}")
-    directory = root or ruleset_dir()
-    path = directory / f"{chosen}.json"
-    if not path.is_file():
-        raise RulesetError(f"ruleset file not found: {path.name}")
+    filename = _PUBLISHED_FILES.get(chosen)
+    if filename is None:
+        raise RulesetNotFound(f"unknown ruleset version {chosen!r}")
+    directory = (root or ruleset_dir()).resolve()
+    path = (directory / filename).resolve()
+    if path.parent != directory:
+        raise RulesetError(f"{filename} resolves outside the rulesets directory")
     try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError as exc:
-        raise RulesetError(f"{path.name} is not valid JSON") from exc
+        payload = path.read_bytes()
+    except FileNotFoundError as exc:
+        raise RulesetNotFound(f"ruleset file not found: {filename}") from exc
+    except OSError as exc:
+        raise RulesetError(f"could not read ruleset {filename}") from exc
+    try:
+        raw = json.loads(payload.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise RulesetError(f"{filename} is not valid JSON") from exc
     validate_ruleset(raw)
     if raw["version"] != chosen:
         raise RulesetError(
@@ -132,7 +147,7 @@ def load_ruleset(version: str | None = None, *, root: Path | None = None) -> Rul
         )
     return Ruleset(
         version=chosen,
-        sha256=file_sha256(path),
+        sha256=hashlib.sha256(payload).hexdigest(),
         source=str(raw["source"]),
         raw=raw,
     )
@@ -142,7 +157,7 @@ def list_rulesets(*, root: Path | None = None) -> list[Ruleset]:
     directory = root or ruleset_dir()
     found: list[Ruleset] = []
     for version in PUBLISHED_VERSIONS:
-        path = directory / f"{version}.json"
+        path = directory / _PUBLISHED_FILES[version]
         if path.is_file():
             found.append(load_ruleset(version, root=directory))
     return found

@@ -284,3 +284,12 @@ def _round(*, day_ahead: bool) -> dict:
             },
         ],
     }
+
+
+def test_ruleset_configuration_errors_return_a_public_message(client, monkeypatch, tmp_path):
+    missing = tmp_path / "operator-rules"
+    monkeypatch.setenv("PRICING_RULESET_DIR", str(missing))
+
+    response = client.get("/v1/rulesets")
+    assert response.status_code == 500
+    assert response.json() == {"detail": "Rulesets are unavailable"}
