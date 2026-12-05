@@ -31,7 +31,7 @@ from pricing_core.engine import (
     price_realtime,
     price_tokens,
 )
-from pricing_core.ruleset import RulesetError, active_version, list_rulesets, load_ruleset
+from pricing_core.ruleset import RulesetError, RulesetNotFound, active_version, list_rulesets, load_ruleset
 from pricing_core.transparency import customer_ruleset_document, utc_now
 from pricing_service.schemas import (
     FloorIn,
@@ -130,12 +130,12 @@ def create_app() -> FastAPI:
     def rulesets() -> Any:
         try:
             loaded = list_rulesets()
-        except RulesetError as exc:
-            return JSONResponse(status_code=500, content={"detail": str(exc)})
+        except RulesetError:
+            return JSONResponse(status_code=500, content={"detail": "Rulesets are unavailable"})
         try:
             default = active_version(utc_now())
-        except RulesetError as exc:
-            return JSONResponse(status_code=500, content={"detail": str(exc)})
+        except RulesetError:
+            return JSONResponse(status_code=500, content={"detail": "Rulesets are unavailable"})
         return RulesetListOut(
             engine_version=ENGINE_VERSION,
             default=default,
@@ -149,18 +149,20 @@ def create_app() -> FastAPI:
     def ruleset_active() -> Any:
         try:
             loaded = load_ruleset(active_version(utc_now()))
-        except RulesetError as exc:
-            status = 404 if "no ruleset is effective" in str(exc) or "unknown ruleset" in str(exc) else 500
-            return JSONResponse(status_code=status, content={"detail": str(exc)})
+        except RulesetNotFound:
+            return JSONResponse(status_code=404, content={"detail": "Ruleset not found"})
+        except RulesetError:
+            return JSONResponse(status_code=500, content={"detail": "Rulesets are unavailable"})
         return customer_ruleset_document(loaded, active=True)
 
     @app.get("/v1/rulesets/{version}", response_model=RulesetDetailOut)
     def ruleset_by_version(version: str) -> Any:
         try:
             loaded = load_ruleset(version)
-        except RulesetError as exc:
-            status = 404 if "not found" in str(exc) or "unknown ruleset" in str(exc) else 500
-            return JSONResponse(status_code=status, content={"detail": str(exc)})
+        except RulesetNotFound:
+            return JSONResponse(status_code=404, content={"detail": "Ruleset not found"})
+        except RulesetError:
+            return JSONResponse(status_code=500, content={"detail": "Rulesets are unavailable"})
         try:
             current = active_version(utc_now())
         except RulesetError:
@@ -221,8 +223,9 @@ def _run(fn, body: dict[str, Any]) -> Any:
     try:
         return fn(body)
     except EngineError as exc:
-        status = 404 if "not found" in str(exc) or "unknown ruleset" in str(exc) else 422
-        return JSONResponse(status_code=status, content={"detail": str(exc)})
+        if isinstance(exc.__cause__, RulesetNotFound):
+            return JSONResponse(status_code=404, content={"detail": "Ruleset not found"})
+        return JSONResponse(status_code=422, content={"detail": "Invalid pricing request"})
 
 
 app = create_app()

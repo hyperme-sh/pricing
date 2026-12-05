@@ -5,6 +5,9 @@ on:
   pull_request:
 
 # Public repository. Jobs run on GitHub-hosted runners. There is no deploy job.
+permissions:
+  contents: read
+
 jobs:
   pytest:
     runs-on: ubuntu-latest
