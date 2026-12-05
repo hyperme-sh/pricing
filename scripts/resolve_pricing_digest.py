@@ -17,7 +17,7 @@ import sys
 from bump_panopticon_pin import TAG_RE, parse_imagetools_digest, require_tag
 
 IMAGE = "ghcr.io/hyperme-sh/hypermesh-pricing"
-MOVING_TAGS = ("test", "main")
+TEST_TAG = "test"
 # GITHUB_SHA is 40 hex. A full 64-hex id is also a sha- tag.
 _SHA_TAG = re.compile(r"sha-(?:[0-9a-f]{40}|[0-9a-f]{64})")
 
@@ -29,7 +29,7 @@ def pricing_image_ref(image_ref: str) -> str:
     if not text.startswith(prefix):
         raise ValueError("refusing to inspect that image")
     tag = text[len(prefix):]
-    if tag not in MOVING_TAGS and _SHA_TAG.fullmatch(tag) is None and TAG_RE.fullmatch(tag) is None:
+    if tag != TEST_TAG and _SHA_TAG.fullmatch(tag) is None and TAG_RE.fullmatch(tag) is None:
         raise ValueError("refusing to inspect that tag")
     return text
 

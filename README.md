@@ -1,6 +1,6 @@
 # Hypermesh pricing
 
-Stateless pricing engine for Hypermesh, version 0.1.1. It is the internal HTTP service Panopticon calls. It is versioned on its own and published as a container image. This repository does not change Stripe or a database. The moving main channel advances independently of consumer builds.
+Stateless pricing engine for Hypermesh, version 0.1.1. It is the internal HTTP service Panopticon calls. It is versioned on its own and published as a container image. This repository does not change Stripe or a database. The moving TEST channel advances independently of consumer builds.
 
 The clearing rules follow the 2026-09-25 pricing memos. The pure functions follow the private market-sim reference (`floor.py`, `controller.py`, `orders.py`, `clearing.py`, `token_pricing.py`). Every tuning value shipped in `pricing_core/rulesets/` is a **simulated default** from that reference (seed 5547). None of it is a measured price, utilization, or revenue.
 
@@ -119,17 +119,15 @@ A degraded round still uses integer cents and still ceilings the reserve. It doe
 | Git push | Image tags |
 |---|---|
 | `v*` tag, for example `v0.1.1` | `ghcr.io/hyperme-sh/hypermesh-pricing:v0.1.1` |
-| branch `main` | `ghcr.io/hyperme-sh/hypermesh-pricing:test`, `ghcr.io/hyperme-sh/hypermesh-pricing:main`, and `ghcr.io/hyperme-sh/hypermesh-pricing:sha-<full commit sha>` |
+| branch `main` | `ghcr.io/hyperme-sh/hypermesh-pricing:test` and `ghcr.io/hyperme-sh/hypermesh-pricing:sha-<full commit sha>` |
 
-The job verifies the source-tagged image before advancing the moving `test`
-and `main` channels. It confirms the build is still at the head of `main` before
-each channel write and records the exact digest for image verification and
-diagnostics. A registry error during a channel write fails the job.
+The job verifies the source-tagged image and checks that the build is still at
+the head of `main` before advancing `:test`. It records the exact digest for
+image verification and diagnostics. A registry error fails the job.
 
-TEST consumers can select `ghcr.io/hyperme-sh/hypermesh-pricing:test` and stay
-compatible across independent patch updates. The publisher also advances
-`:main` for existing consumers. Stable tag creation requires explicit owner
-authorization.
+TEST consumers select `ghcr.io/hyperme-sh/hypermesh-pricing:test` and remain
+compatible across independent patch updates. Stable tag creation requires
+explicit owner authorization.
 
 ## Run
 
