@@ -110,7 +110,7 @@ A degraded round still uses integer cents and still ceilings the reserve. It doe
 - A new ruleset takes effect only at a round boundary, and not before its `effective_from`. Panopticon must not resubmit a cleared `round_id` under a different ruleset. This service cannot see that history; it will happily price whatever it is sent, and the same inputs (including an explicit `ruleset_version`) always produce the same price.
 - A published ruleset file does not change. `tests/test_ruleset.py` pins the sha256 of `pricing_core/rulesets/2026-09-25.1.json` and of `2026-09-25.2.json`. A tuning change is a new file, added to `PUBLISHED_VERSIONS`. `2026-09-25.2` adds `market.lock_hours_max` (24). It does not edit `.1`.
 - `engine_version` is the package version (`0.1.1`). It moves when the code moves, even if the ruleset does not.
-- The `v0.1.1` git tag is cut after this release is merged. Pushing that tag publishes the image. Do not point production at a moving tag. The release workflow prints the digest and opens a pull request that pins it.
+- Pushing an authorized version tag publishes its image. Production selects the published version tag.
 
 ## Images
 
@@ -119,20 +119,17 @@ A degraded round still uses integer cents and still ceilings the reserve. It doe
 | Git push | Image tags |
 |---|---|
 | `v*` tag, for example `v0.1.1` | `ghcr.io/hyperme-sh/hypermesh-pricing:v0.1.1` |
-| branch `main` | `ghcr.io/hyperme-sh/hypermesh-pricing:main` and `ghcr.io/hyperme-sh/hypermesh-pricing:sha-<full commit sha>` |
+| branch `main` | `ghcr.io/hyperme-sh/hypermesh-pricing:test`, `ghcr.io/hyperme-sh/hypermesh-pricing:main`, and `ghcr.io/hyperme-sh/hypermesh-pricing:sha-<full commit sha>` |
 
-The job verifies the source-tagged image before advancing the existing `main`
-TEST channel. It records the exact digest for downloadable bytes and diagnostics.
-Failed source publication or verification leaves the moving channel untouched.
-An ambiguous registry error during the final channel write fails the job; it is
-not treated as proof that the registry did not apply that write. No automatic
-rollback or consumer configuration rewrite follows.
+The job verifies the source-tagged image before advancing the moving `test`
+and `main` channels. It confirms the build is still at the head of `main` before
+each channel write and records the exact digest for image verification and
+diagnostics. A registry error during a channel write fails the job.
 
-Consumer configuration uses `ghcr.io/hyperme-sh/hypermesh-pricing:main` and stays
-compatible across independent patch updates. The publisher no longer opens
-consumer digest-bump PRs, reads a cross-repository App key, or offers a manual
-pin workflow. No repository settings or existing secrets are changed by this
-migration. Stable tag creation still requires explicit owner authorization.
+TEST consumers can select `ghcr.io/hyperme-sh/hypermesh-pricing:test` and stay
+compatible across independent patch updates. The publisher also advances
+`:main` for existing consumers. Stable tag creation requires explicit owner
+authorization.
 
 ## Run
 
@@ -173,7 +170,7 @@ Run the published moving channel as an internal Compose service:
 ```yaml
 services:
   pricing:
-    image: ghcr.io/hyperme-sh/hypermesh-pricing:main
+    image: ghcr.io/hyperme-sh/hypermesh-pricing:test
     pull_policy: always
     environment:
       PRICING_SERVICE_TOKEN: ${PRICING_SERVICE_TOKEN}
