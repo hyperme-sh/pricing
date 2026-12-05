@@ -28,15 +28,23 @@ def fixture(fail_source=False, stale=False):
     return calls, command
 
 
-def test_main_verifies_source_before_advancing_channel():
+def test_main_verifies_source_before_advancing_both_channels(monkeypatch):
     calls, command = fixture()
-    def inspect(target):
-        calls.append(['inspect', target])
-        return DIGEST
-    assert publisher.publish('refs/heads/main', SHA, command, inspect) == DIGEST
+
+    def inspect_command(args, **kwargs):
+        assert args[:4] == ['docker', 'buildx', 'imagetools', 'inspect']
+        calls.append(['inspect', args[-1]])
+        return subprocess.CompletedProcess(args, 0, stdout='Digest: ' + DIGEST + '\n')
+
+    monkeypatch.setattr(subprocess, 'run', inspect_command)
+    assert publisher.publish('refs/heads/main', SHA, command) == DIGEST
     immutable = publisher.IMAGE + ':sha-' + SHA
-    moving = publisher.IMAGE + ':main'
-    assert calls.index(['inspect', immutable]) < calls.index(['docker', 'push', moving])
+    test = publisher.IMAGE + ':test'
+    main = publisher.IMAGE + ':main'
+    assert [call[-1] for call in calls if call[:2] == ['docker', 'push']] == [immutable, test, main]
+    assert [call[-1] for call in calls if call[0] == 'inspect'] == [immutable, test, main]
+    assert calls.index(['inspect', immutable]) < calls.index(['docker', 'push', test])
+    assert calls.index(['inspect', test]) < calls.index(['docker', 'push', main])
     assert not any('pulls' in ' '.join(call) for call in calls)
 
 
@@ -46,19 +54,34 @@ def test_failure_before_channel_write_leaves_it_untouched(failure):
     with pytest.raises((ValueError, subprocess.CalledProcessError)):
         publisher.publish('refs/heads/main', SHA, command,
                           lambda target: 'sha256:'+'c'*64 if failure == 'verification' else DIGEST)
-    assert not any(call[-1] == publisher.IMAGE + ':main' for call in calls)
+    assert not any(call[-1] in {publisher.IMAGE + ':test', publisher.IMAGE + ':main'} for call in calls)
 
 
-def test_authorized_version_path_does_not_move_main():
+def test_authorized_version_path_only_publishes_the_version_tag():
     calls, command = fixture()
     assert publisher.publish('refs/tags/v0.1.1', SHA, command, lambda target: DIGEST) == DIGEST
-    assert all(call[-1] != publisher.IMAGE + ':main' for call in calls)
+    assert [call[-1] for call in calls if call[:2] == ['docker', 'push']] == [publisher.IMAGE + ':v0.1.1']
 
 
-def test_final_write_error_is_not_reported_as_success():
+def test_new_main_revision_after_test_push_blocks_the_remaining_channel():
+    calls, command = fixture()
+
+    def changed_head(args):
+        if args[:2] == ['gh', 'api'] and ['docker', 'push', publisher.IMAGE + ':test'] in calls:
+            return 'c' * 40
+        return command(args)
+
+    with pytest.raises(ValueError, match='Superseded main revision'):
+        publisher.publish('refs/heads/main', SHA, changed_head, lambda target: DIGEST)
+    assert ['docker', 'push', publisher.IMAGE + ':test'] in calls
+    assert ['docker', 'push', publisher.IMAGE + ':main'] not in calls
+
+
+@pytest.mark.parametrize('tag', ['test', 'main'])
+def test_channel_write_error_is_not_reported_as_success(tag):
     calls, command = fixture()
     def ambiguous(args):
-        if args == ['docker', 'push', publisher.IMAGE + ':main']:
+        if args == ['docker', 'push', publisher.IMAGE + ':' + tag]:
             raise subprocess.CalledProcessError(1, args)
         return command(args)
     with pytest.raises(subprocess.CalledProcessError):

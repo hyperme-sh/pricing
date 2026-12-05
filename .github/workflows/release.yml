@@ -7,7 +7,7 @@ on:
     tags:
       - "v*"
 
-# Public repository; the existing main channel advances independently of consumers.
+# Public repository. Main pushes advance the moving test and main channels.
 # Downloadable image provenance remains the verified digest and source tag.
 permissions:
   contents: read
@@ -16,7 +16,7 @@ jobs:
   image:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
-    # Queue pushes of the same ref. A second main push must not retag :main
+    # Queue pushes of the same ref. A second main push must not retag a channel
     # between this job's docker push and its registry inspect.
     concurrency:
       group: hypermesh-pricing-image-${{ github.ref }}

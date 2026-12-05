@@ -1,9 +1,9 @@
-"""Publish verified image bytes, then advance the existing moving main channel."""
+"""Publish the tested image and advance the moving channels on main pushes."""
 import os
 import re
 import subprocess
 
-from resolve_pricing_digest import IMAGE, inspect_ref, write_output
+from resolve_pricing_digest import IMAGE, MOVING_TAGS, inspect_ref, write_output
 from bump_panopticon_pin import require_tag
 
 
@@ -15,7 +15,7 @@ def publish(ref, revision, run=command, inspect=inspect_ref):
     if not re.fullmatch('[0-9a-f]{40}', revision):
         raise ValueError('Full source revision required')
     if ref == 'refs/heads/main':
-        tags = ['sha-' + revision, 'main']
+        tags = ['sha-' + revision, *MOVING_TAGS]
     elif ref.startswith('refs/tags/'):
         tags = [require_tag(ref.removeprefix('refs/tags/'))]
     else:
@@ -26,7 +26,7 @@ def publish(ref, revision, run=command, inspect=inspect_ref):
         raise ValueError('Tested image source revision differs; no publication performed')
     digest = None
     for tag in tags:
-        if tag == 'main':
+        if tag in MOVING_TAGS:
             current = run(['gh', 'api', 'repos/hyperme-sh/pricing/commits/main', '--jq', '.sha']).strip()
             if current != revision:
                 raise ValueError('Superseded main revision; channel left unchanged')
