@@ -28,12 +28,16 @@ def fixture(fail_source=False, stale=False):
     return calls, command
 
 
-def test_main_verifies_source_before_advancing_both_channels():
+def test_main_verifies_source_before_advancing_both_channels(monkeypatch):
     calls, command = fixture()
-    def inspect(target):
-        calls.append(['inspect', target])
-        return DIGEST
-    assert publisher.publish('refs/heads/main', SHA, command, inspect) == DIGEST
+
+    def inspect_command(args, **kwargs):
+        assert args[:4] == ['docker', 'buildx', 'imagetools', 'inspect']
+        calls.append(['inspect', args[-1]])
+        return subprocess.CompletedProcess(args, 0, stdout='Digest: ' + DIGEST + '\n')
+
+    monkeypatch.setattr(subprocess, 'run', inspect_command)
+    assert publisher.publish('refs/heads/main', SHA, command) == DIGEST
     immutable = publisher.IMAGE + ':sha-' + SHA
     test = publisher.IMAGE + ':test'
     main = publisher.IMAGE + ':main'

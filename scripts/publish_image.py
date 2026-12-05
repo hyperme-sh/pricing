@@ -3,10 +3,8 @@ import os
 import re
 import subprocess
 
-from resolve_pricing_digest import IMAGE, inspect_ref, write_output
+from resolve_pricing_digest import IMAGE, MOVING_TAGS, inspect_ref, write_output
 from bump_panopticon_pin import require_tag
-
-MOVING_TAGS = ('test', 'main')
 
 
 def command(args):
