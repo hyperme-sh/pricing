@@ -153,6 +153,9 @@ PRICING_SERVICE_TOKEN=change-me python -m pricing_service
 pytest
 ```
 
+`uv.lock` pins the service and test dependencies. CI installs from it with
+`uv sync --frozen --no-build` (wheels only), and Dependabot updates it.
+
 `python -m pricing_service` is the container command. Replace `change-me` with a token you supply at runtime.
 
 The container is Alpine (`python:3.13-alpine`), runs as user `pricing` (uid 10001), and does not need a compiler: FastAPI, Pydantic, and uvicorn publish musllinux wheels. Rulesets are inside the `pricing_core` package.

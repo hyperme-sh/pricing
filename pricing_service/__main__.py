@@ -11,7 +11,7 @@ import os
 import sys
 
 TOKEN_ENV = "PRICING_SERVICE_TOKEN"
-HOST = "0.0.0.0"
+HOST = "0.0.0.0"  # NOSONAR: container entrypoint; internal service reached over a private network with a required token
 PORT = 8080
 
 
