@@ -13,7 +13,7 @@ timeout 20 docker run --rm --name "$refuse" "$image"
 status=$?
 set -e
 docker rm -f "$refuse" >/dev/null 2>&1 || true
-if [ "$status" -eq 0 ] || [ "$status" -eq 124 ]; then
+if [[ "$status" -eq 0 ]] || [[ "$status" -eq 124 ]]; then
   echo "container kept running without PRICING_SERVICE_TOKEN" >&2
   exit 1
 fi
@@ -32,7 +32,7 @@ docker run -d --name "$name" --publish 127.0.0.1::8080 \
 mapping="$(docker port "$name" 8080/tcp)"
 port="${mapping##*:}"
 port="${port%%$'\n'*}"
-if [ -z "$port" ]; then
+if [[ -z "$port" ]]; then
   echo "container did not publish port 8080" >&2
   docker logs "$name" >&2 || true
   exit 1
@@ -46,7 +46,7 @@ for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
   health=""
   sleep 1
 done
-if [ -z "$health" ]; then
+if [[ -z "$health" ]]; then
   echo "GET /healthz did not succeed" >&2
   docker logs "$name" >&2 || true
   exit 1
@@ -55,7 +55,7 @@ python3 -c 'import json,sys; body=json.loads(sys.argv[1]); assert body.get("stat
 
 code="$(curl -s -o /dev/null -w '%{http_code}' -X POST "http://127.0.0.1:${port}/v1/floors" \
   -H 'content-type: application/json' -d '{}')"
-if [ "$code" != "401" ]; then
+if [[ "$code" != "401" ]]; then
   echo "expected 401 from /v1/floors without a bearer token, got ${code}" >&2
   exit 1
 fi
