@@ -1,6 +1,6 @@
 # Hypermesh pricing
 
-Stateless pricing engine for Hypermesh, version 0.1.1. It is the internal HTTP service Panopticon calls. It is versioned on its own and published as a container image. This repository does not change Stripe or a database. The moving TEST channel advances independently of consumer builds.
+Stateless pricing engine for Hypermesh, version 0.1.1. It is the internal HTTP service Panopticon calls. It is versioned on its own and published as a container image. This repository does not change Stripe or a database. The `latest` image tag advances independently of consumer builds.
 
 The clearing rules follow the 2026-09-25 pricing memos. The pure functions follow the private market-sim reference (`floor.py`, `controller.py`, `orders.py`, `clearing.py`, `token_pricing.py`). Every tuning value shipped in `pricing_core/rulesets/` is a **simulated default** from that reference (seed 5547). None of it is a measured price, utilization, or revenue.
 
@@ -119,15 +119,16 @@ A degraded round still uses integer cents and still ceilings the reserve. It doe
 | Git push | Image tags |
 |---|---|
 | `v*` tag, for example `v0.1.1` | `ghcr.io/hyperme-sh/hypermesh-pricing:v0.1.1` |
-| branch `main` | `ghcr.io/hyperme-sh/hypermesh-pricing:test` and `ghcr.io/hyperme-sh/hypermesh-pricing:sha-<full commit sha>` |
+| branch `main` | `ghcr.io/hyperme-sh/hypermesh-pricing:latest` and `ghcr.io/hyperme-sh/hypermesh-pricing:sha-<full commit sha>` |
 
-The job verifies the source-tagged image and checks that the build is still at
-the head of `main` before advancing `:test`. It records the exact digest for
-image verification and diagnostics. A registry error fails the job.
+The job verifies the tested image, runs immutable-tag preflight checks before
+touching `:latest`, and checks that the build is still at the head of `main`
+before advancing `:latest`. It records the exact digest for image verification
+and diagnostics. A registry error fails the job.
 
-TEST consumers select `ghcr.io/hyperme-sh/hypermesh-pricing:test` and remain
-compatible across independent patch updates. Stable tag creation requires
-explicit owner authorization.
+Consumers that track continuous integration select
+`ghcr.io/hyperme-sh/hypermesh-pricing:latest`. Stable `v*` git tags require
+explicit authorization before they are created.
 
 ## Run
 
@@ -163,12 +164,12 @@ curl -fsS http://127.0.0.1:8080/healthz
 
 Omitting `PRICING_SERVICE_TOKEN` makes that `docker run` exit before it binds to port 8080.
 
-Run the published moving channel as an internal Compose service:
+Run the published `latest` image as an internal Compose service:
 
 ```yaml
 services:
   pricing:
-    image: ghcr.io/hyperme-sh/hypermesh-pricing:test
+    image: ghcr.io/hyperme-sh/hypermesh-pricing:latest
     pull_policy: always
     environment:
       PRICING_SERVICE_TOKEN: ${PRICING_SERVICE_TOKEN}
@@ -205,11 +206,10 @@ gh attestation verify runtime-release-manifest.json --repo hyperme-sh/pricing \
 ```
 
 Confirm that the manifest's `test_run_id` names a successful `release.yml`
-run for `source_sha`. For an authorized promotion, use
-`docker buildx imagetools inspect IMAGE:prod --format '{{printf "%s" .Manifest.Digest}}'`
-or the selected minor tag and repeat for `latest` in both registries. Each
-result must equal the signed manifest's `digest` for the promoted version.
-Deploy and pull using the selected tag.
+run for `source_sha`. For an authorized promotion, inspect the selected
+`vX.Y.Z` tag in GHCR and in Azure Container Registry; each manifest digest
+must equal the signed manifest's `digest`. Deploy and pull using the
+authorized version tag.
 
 ## Container image selection
 
