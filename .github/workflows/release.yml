@@ -7,7 +7,7 @@ on:
     tags:
       - "v*"
 
-# Public repository. Main pushes advance the moving TEST channel.
+# Public repository. Main pushes publish :latest and :sha-<revision>.
 # Downloadable image provenance remains the verified digest and source tag.
 permissions:
   contents: read
@@ -40,7 +40,7 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Publish verified image and advance channel
+      - name: Publish verified image tags
         id: push
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
