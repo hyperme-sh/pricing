@@ -6,9 +6,9 @@ import subprocess
 from resolve_pricing_digest import (
     IMAGE,
     LATEST_TAG,
-    inspect_local_manifest,
+    inspect_local_config_digest,
     inspect_ref,
-    optional_inspect_ref,
+    optional_remote_config_digest,
     write_output,
 )
 from bump_panopticon_pin import require_tag
@@ -54,26 +54,31 @@ def assert_main_tip(revision, run=command):
         raise ValueError("Superseded main revision; latest left unchanged")
 
 
-def publish_main(revision, run=command, inspect=inspect_ref, inspect_optional=optional_inspect_ref):
+def publish_main(
+    revision,
+    run=command,
+    inspect=inspect_ref,
+    inspect_optional=optional_remote_config_digest,
+):
     immutable_tag = "sha-" + revision
     immutable_ref = IMAGE + ":" + immutable_tag
-    local_digest = inspect_local_manifest(CANDIDATE)
-    existing = inspect_optional(immutable_ref)
-    if existing is not None and existing != local_digest:
+    local_config = inspect_local_config_digest(CANDIDATE, run)
+    existing_config = inspect_optional(immutable_ref)
+    if existing_config is not None and existing_config != local_config:
         raise ValueError("Immutable sha tag already names a different image")
-    if existing is None:
+    if existing_config is None:
         run(["docker", "tag", CANDIDATE, immutable_ref])
-        digest = push_digest(immutable_ref, run, inspect)
-        if digest != local_digest:
+        manifest_digest = push_digest(immutable_ref, run, inspect)
+        if inspect_optional(immutable_ref) != local_config:
             raise ValueError("Published immutable image differs from the tested candidate")
     else:
-        digest = existing
+        manifest_digest = inspect(immutable_ref)
     assert_main_tip(revision, run)
     latest_ref = IMAGE + ":" + LATEST_TAG
     run(["docker", "tag", CANDIDATE, latest_ref])
-    if push_digest(latest_ref, run, inspect) != digest:
+    if push_digest(latest_ref, run, inspect) != manifest_digest:
         raise ValueError("Published latest image differs from the verified immutable tag")
-    return digest
+    return manifest_digest
 
 
 def publish_version(revision, version_tag, run=command, inspect=inspect_ref):
@@ -83,7 +88,7 @@ def publish_version(revision, version_tag, run=command, inspect=inspect_ref):
     return push_digest(target, run, inspect)
 
 
-def publish(ref, revision, run=command, inspect=inspect_ref, inspect_optional=optional_inspect_ref):
+def publish(ref, revision, run=command, inspect=inspect_ref, inspect_optional=optional_remote_config_digest):
     verify_candidate_revision(revision, run)
     if ref == "refs/heads/main":
         return publish_main(revision, run, inspect, inspect_optional)

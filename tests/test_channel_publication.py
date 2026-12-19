@@ -1,4 +1,5 @@
 """Mocked publication never contacts Docker, GitHub or a registry."""
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -17,10 +18,13 @@ LATEST = publisher.IMAGE + ':latest'
 
 def fixture(fail_source=False, stale=False, immutable_digest=None):
     calls = []
+    immutable_lookups = []
 
     def command(args):
         calls.append(args)
         if args[:3] == ['docker', 'image', 'inspect']:
+            if len(args) > 4 and args[-1] == '{{.Id}}':
+                return DIGEST + '\n'
             return SHA + '\n'
         if args[:2] == ['gh', 'api']:
             return ('c'*40 if stale else SHA) + '\n'
@@ -32,48 +36,35 @@ def fixture(fail_source=False, stale=False, immutable_digest=None):
 
     def inspect_optional(target):
         calls.append(['optional', target])
-        if immutable_digest is None:
-            return None
         if target == IMMUTABLE:
-            return immutable_digest
+            immutable_lookups.append(target)
+            if immutable_digest is not None:
+                return immutable_digest
+            if len(immutable_lookups) > 1:
+                return DIGEST
+            return None
         return DIGEST
 
     return calls, command, inspect_optional
 
 
-def imagetools_runner(calls, immutable_digest=None):
-    def inspect_command(args, **kwargs):
-        assert args[:4] == ['docker', 'buildx', 'imagetools', 'inspect']
-        ref = args[-1]
-        calls.append(['inspect', ref])
-        if ref.endswith(':sha-' + SHA) and immutable_digest is None:
-            return subprocess.CompletedProcess(
-                args, 1, stdout='', stderr=f'ERROR: {ref}: not found\n'
-            )
-        if ref == publisher.CANDIDATE or ref.endswith(':sha-' + SHA) or ref.endswith(':latest') or ':v' in ref:
-            return subprocess.CompletedProcess(args, 0, stdout='Digest: ' + DIGEST + '\n')
-        return subprocess.CompletedProcess(args, 1, stdout='', stderr='manifest unknown\n')
-
-    return inspect_command
-
-
-def test_main_verifies_source_before_advancing_latest(monkeypatch):
+def test_main_verifies_source_before_advancing_latest():
     calls, command, optional = fixture()
-    runner = imagetools_runner(calls)
-    monkeypatch.setattr(subprocess, 'run', runner)
     assert publisher.publish(
         'refs/heads/main', SHA, command, lambda target: DIGEST, optional
     ) == DIGEST
     assert [call[-1] for call in calls if call[:2] == ['docker', 'push']] == [IMMUTABLE, LATEST]
     assert calls.index(['optional', IMMUTABLE]) < calls.index(['docker', 'push', IMMUTABLE])
-    assert calls.index(['inspect', publisher.CANDIDATE]) < calls.index(['docker', 'push', IMMUTABLE])
+    assert any(
+        call[:3] == ['docker', 'image', 'inspect'] and call[-1] == '{{.Id}}'
+        for call in calls
+    )
     assert calls.index(['docker', 'push', IMMUTABLE]) < calls.index(['docker', 'push', LATEST])
     assert not any('pulls' in ' '.join(call) for call in calls)
 
 
-def test_reuses_matching_immutable_without_repushing(monkeypatch):
+def test_reuses_matching_immutable_without_repushing():
     calls, command, optional = fixture(immutable_digest=DIGEST)
-    monkeypatch.setattr(subprocess, 'run', imagetools_runner(calls, DIGEST))
     assert publisher.publish(
         'refs/heads/main', SHA, command, lambda target: DIGEST, optional
     ) == DIGEST
@@ -82,9 +73,8 @@ def test_reuses_matching_immutable_without_repushing(monkeypatch):
 
 
 @pytest.mark.parametrize('failure', ['push', 'verification', 'stale'])
-def test_failure_before_latest_write_leaves_it_untouched(failure, monkeypatch):
+def test_failure_before_latest_write_leaves_it_untouched(failure):
     calls, command, optional = fixture(fail_source=failure == 'push', stale=failure == 'stale')
-    monkeypatch.setattr(subprocess, 'run', imagetools_runner(calls))
 
     def inspect(target):
         if failure == 'verification' and target == LATEST:
@@ -105,9 +95,8 @@ def test_authorized_version_path_only_publishes_the_version_tag():
     assert [call[-1] for call in calls if call[:2] == ['docker', 'push']] == [publisher.IMAGE + ':v0.1.1']
 
 
-def test_latest_write_error_is_not_reported_as_success(monkeypatch):
+def test_latest_write_error_is_not_reported_as_success():
     calls, command, optional = fixture()
-    monkeypatch.setattr(subprocess, 'run', imagetools_runner(calls))
 
     def ambiguous(args):
         if args == ['docker', 'push', LATEST]:
@@ -133,16 +122,14 @@ def test_missing_or_foreign_image_revision_prevents_all_publication(label):
     assert len(calls) == 1
 
 
-def test_immutable_digest_mismatch_fails_before_latest(monkeypatch):
+def test_immutable_digest_mismatch_fails_before_latest():
     calls, command, optional = fixture(immutable_digest='sha256:' + 'c' * 64)
-    monkeypatch.setattr(subprocess, 'run', imagetools_runner(calls, 'sha256:' + 'c' * 64))
     with pytest.raises(ValueError, match='different image'):
         publisher.publish('refs/heads/main', SHA, command, lambda target: DIGEST, optional)
 
 
-def test_registry_errors_fail_closed(monkeypatch):
+def test_registry_errors_fail_closed():
     calls, command, optional = fixture()
-    monkeypatch.setattr(subprocess, 'run', imagetools_runner(calls))
 
     def broken(target):
         calls.append(['optional', target])
@@ -164,6 +151,48 @@ def test_registry_tag_missing(message):
 def test_transient_registry_errors_are_not_missing():
     assert not resolve.registry_tag_missing('authentication required')
     assert not resolve.registry_tag_missing('503 Service Unavailable')
+
+
+def test_parse_config_digest_from_raw_manifest():
+    raw = json.dumps({'config': {'digest': DIGEST, 'mediaType': 'application/vnd.oci.descriptor.v1+json'}})
+    assert resolve.parse_config_digest_from_raw_manifest(raw) == DIGEST
+
+
+def test_parse_config_digest_from_raw_manifest_rejects_missing_config():
+    with pytest.raises(ValueError, match='no config'):
+        resolve.parse_config_digest_from_raw_manifest('{}')
+
+
+def test_inspect_local_config_digest_uses_image_inspect():
+    calls = []
+
+    def run(args):
+        calls.append(args)
+        return DIGEST + '\n'
+
+    assert resolve.inspect_local_config_digest(publisher.CANDIDATE, run) == DIGEST
+    assert calls == [['docker', 'image', 'inspect', publisher.CANDIDATE, '--format', '{{.Id}}']]
+
+
+def test_optional_remote_config_digest_reads_raw_manifest(monkeypatch):
+    raw = json.dumps({'config': {'digest': DIGEST}})
+
+    def imagetools(args, **kwargs):
+        assert args == ['docker', 'buildx', 'imagetools', 'inspect', '--raw', IMMUTABLE]
+        return subprocess.CompletedProcess(args, 0, stdout=raw)
+
+    monkeypatch.setattr(subprocess, 'run', imagetools)
+    assert resolve.optional_remote_config_digest(IMMUTABLE) == DIGEST
+
+
+def test_optional_remote_config_digest_absent_tag(monkeypatch):
+    def imagetools(args, **kwargs):
+        return subprocess.CompletedProcess(
+            args, 1, stdout='', stderr=f'ERROR: {IMMUTABLE}: not found\n'
+        )
+
+    monkeypatch.setattr(subprocess, 'run', imagetools)
+    assert resolve.optional_remote_config_digest(IMMUTABLE) is None
 
 
 def test_workflows_label_before_testing_without_rebuilding():
