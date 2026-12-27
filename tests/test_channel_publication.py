@@ -11,6 +11,7 @@ import resolve_pricing_digest as resolve
 
 SHA = 'a' * 40
 DIGEST = 'sha256:' + 'b' * 64
+IMMUTABLE = 'ghcr.io/hyperme-sh/hypermesh-pricing:v0.1.1'
 CANDIDATE = 'hypermesh-pricing:candidate'
 
 
