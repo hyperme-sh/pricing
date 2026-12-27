@@ -16,5 +16,5 @@ Public CI (`.github/workflows/ci.yml`) runs pytest and a container smoke check o
 
 - `pricing_core/` is stdlib-only; `pricing_service/` is the optional FastAPI entrypoint (`python -m pricing_service`).
 - Published rulesets under `pricing_core/rulesets/` are immutable; tuning is a new JSON file and an update to `PUBLISHED_VERSIONS` in `tests/test_ruleset.py`.
-- Container image `ghcr.io/hyperme-sh/hypermesh-pricing`: merges to `main` publish `:sha-<full git sha>` and `:latest` (only while that commit is still the tip of `main`). Pushes of authorized `v*` git tags publish `:vX.Y.Z` only. This repository does not publish `:test` or `:prod` aliases.
+- See README.md for automatic image publication.
 - `PRICING_SERVICE_TOKEN` is required at runtime and must not be baked into the image.

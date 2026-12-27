@@ -1,94 +1,74 @@
-name: Mirror the qualified runtime version in the registry
-
+name: Publish runtime to both registries
 on:
   workflow_call:
-    inputs:
-      version:
-        required: true
-        type: string
-      digest:
-        required: true
-        type: string
-      manifest:
-        required: true
-        type: string
-
 permissions: {}
-
 jobs:
   publish:
-    if: >-
-      github.event_name == 'workflow_dispatch' &&
-      github.ref == 'refs/heads/main' &&
-      github.workflow_ref == format('{0}/.github/workflows/publish-azure-runtime.yml@refs/heads/main', github.repository)
+    if: github.repository == 'hyperme-sh/pricing' && github.event_name == 'push' && github.ref == 'refs/heads/main'
     environment: acr-runtime-release
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
     permissions:
-      contents: read
-      packages: read
+      contents: write
+      packages: write
       id-token: write
-    env:
-      VERSION_TAG: ${{ inputs.version }}
-      DIGEST: ${{ inputs.digest }}
-      MANIFEST: ${{ inputs.manifest }}
     steps:
-      - name: Scope the Azure CLI and Docker configuration to this job
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build image
+        env:
+          SOURCE_REVISION: ${{ github.sha }}
+        run: docker build --label "org.opencontainers.image.revision=$SOURCE_REVISION" -t hypermesh-pricing:candidate .
+      - name: Check startup and /healthz
+        run: bash scripts/smoke-image.sh hypermesh-pricing:candidate
+      - name: Isolate registry credentials
         run: |
-          set -euo pipefail
-          work="$RUNNER_TEMP/acr-publish-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          mkdir -m 700 -- "$work" "$work/azure" "$work/docker"
-          printf 'AZURE_CONFIG_DIR=%s/azure\nDOCKER_CONFIG=%s/docker\n' "$work" "$work" >> "$GITHUB_ENV"
+          echo "AZURE_CONFIG_DIR=$(mktemp -d "$RUNNER_TEMP/azure.XXXXXXXX")" >> "$GITHUB_ENV"
+          echo "DOCKER_CONFIG=$(mktemp -d "$RUNNER_TEMP/docker.XXXXXXXX")" >> "$GITHUB_ENV"
       - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-      - name: Copy the version and verify both registry manifests
+      - name: Publish version and update latest
         env:
-          ACR_NAME: ${{ vars.ACR_NAME }}
           GH_TOKEN: ${{ github.token }}
-        shell: bash
+          ACR_NAME: ${{ vars.ACR_NAME }}
         run: |
           set -euo pipefail
-          [[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
-          registry=${ACR_NAME:?Configure the designated release registry}
-          [[ "$registry" =~ ^[a-z0-9]{5,50}$ ]]
-          server="$registry.azurecr.io"
-          source="ghcr.io/hyperme-sh/hypermesh-pricing:$VERSION_TAG"
-          target="$server/hypermesh-pricing:$VERSION_TAG"
-          az acr show --name "$registry" | jq -e --arg server "$server" '
-            .loginServer == $server and .roleAssignmentMode == "AbacRepositoryPermissions" and .adminUserEnabled == false
-          ' >/dev/null
-          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          az acr login --name "$registry" --expose-token --query accessToken -o tsv |
-            docker login "$server" --username 00000000-0000-0000-0000-000000000000 --password-stdin
-          manifest_digest() {
-            docker buildx imagetools inspect "$1" --format '{{printf "%s" .Manifest.Digest}}'
-          }
-          ensure_version() {
-            local ref=$1 observed error
-            if observed=$(manifest_digest "$ref" 2>"$DOCKER_CONFIG/lookup.err"); then
-              [[ "$observed" == "$DIGEST" ]] || return 1
-            else
-              error=$(cat "$DOCKER_CONFIG/lookup.err")
-              if [[ "$error" == "ERROR: $ref: not found" || "$error" == "$ref: not found" ||
-                    "$error" == "no such manifest: $ref" || "$error" == "manifest unknown" ]]; then
-                docker buildx imagetools create --prefer-index=false --tag "$ref" "ghcr.io/hyperme-sh/hypermesh-pricing@$DIGEST"
-              else
-                printf '%s\n' "$error" >&2
-                return 1
-              fi
-            fi
-          }
-          [[ "$(manifest_digest "$source")" == "$DIGEST" ]]
-          ensure_version "$target"
-          [[ "$(manifest_digest "$target")" == "$DIGEST" ]]
-          [[ "$(manifest_digest "$source")" == "$DIGEST" ]]
-          az acr repository show --name "$registry" --image "hypermesh-pricing:$VERSION_TAG" |
-            jq -e --arg digest "$DIGEST" '.digest == $digest' >/dev/null
-          printf 'Mirrored %s to %s (%s)\n' "$source" "$target" "$DIGEST" | tee -a "$GITHUB_STEP_SUMMARY"
-          printf 'ACR manifest base64: %s\n' "$MANIFEST" | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Remove job-local credentials and files
+          server="${ACR_NAME:?}.azurecr.io"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          az acr login --name "$ACR_NAME" --expose-token --query accessToken -o tsv |
+            docker login "$server" -u 00000000-0000-0000-0000-000000000000 --password-stdin
+          image="hypermesh-pricing:candidate"
+          LOCAL_IMAGE="$image" python3 scripts/publish_runtime.py
+      - name: Remove isolated login files
         if: always()
-        run: rm -rf -- "$RUNNER_TEMP/acr-publish-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+        run: |
+          if [[ "${DOCKER_CONFIG:-}" == "$RUNNER_TEMP"/docker.* ]]; then rm -rf -- "$DOCKER_CONFIG"; fi
+          if [[ "${AZURE_CONFIG_DIR:-}" == "$RUNNER_TEMP"/azure.* ]]; then rm -rf -- "$AZURE_CONFIG_DIR"; fi
+      - name: Set package visibility to public
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          # GITHUB_TOKEN usually cannot PATCH org package visibility. A miss
+          # must not fail the release: the image is already pushed. Do not
+          # write the step summary here; the digest line above stays last.
+          path="/orgs/${GITHUB_REPOSITORY_OWNER}/packages/container/hypermesh-pricing"
+          set +e
+          body="$(gh api --method PATCH \
+            -H "Accept: application/vnd.github+json" \
+            "$path" \
+            -f visibility=public 2>&1)"
+          status=$?
+          set -e
+          if [ "$status" -eq 0 ]; then
+            echo "package visibility: public"
+            exit 0
+          fi
+          echo "WARNING: could not set the GHCR package visibility to public. The image was already pushed." >&2
+          echo "WARNING: one-time fix: set the package public in the org package settings, or link it to the repo." >&2
+          printf '%s\n' "$body" >&2
+          exit 0

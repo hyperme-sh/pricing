@@ -297,7 +297,7 @@ def test_release_workflow_no_longer_invokes_legacy_pin_writer():
     assert release.count('packages: write') == 1
     assert 'cancel-in-progress: false' in release
     assert "if: github.event_name == 'push'" in release
-    assert 'scripts/publish_image.py' in release
+    assert 'publish-azure-runtime-image.yml' in release
 
 
 def test_same_digest_in_legacy_namespace_still_migrates_the_image_owner():
