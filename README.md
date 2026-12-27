@@ -112,24 +112,6 @@ A degraded round still uses integer cents and still ceilings the reserve. It doe
 - `engine_version` is the package version (`0.1.1`). It moves when the code moves, even if the ruleset does not.
 - Pushing an authorized version tag publishes its image. Production selects the published version tag.
 
-## Images
-
-`.github/workflows/release.yml` builds and pushes `ghcr.io/hyperme-sh/hypermesh-pricing` from a GitHub-hosted `ubuntu-latest` runner, using `GITHUB_TOKEN` with `packages: write`.
-
-| Git push | Image tags |
-|---|---|
-| `v*` tag, for example `v0.1.1` | `ghcr.io/hyperme-sh/hypermesh-pricing:v0.1.1` |
-| branch `main` | `ghcr.io/hyperme-sh/hypermesh-pricing:latest` and `ghcr.io/hyperme-sh/hypermesh-pricing:sha-<full commit sha>` |
-
-The job verifies the tested image, runs immutable-tag preflight checks before
-touching `:latest`, and checks that the build is still at the head of `main`
-before advancing `:latest`. It records the exact digest for image verification
-and diagnostics. A registry error fails the job.
-
-Consumers that track continuous integration select
-`ghcr.io/hyperme-sh/hypermesh-pricing:latest`. Stable `v*` git tags require
-explicit authorization before they are created.
-
 ## Run
 
 The process listens on `0.0.0.0:8080`. `GET /healthz` does not require a bearer token. Rounds, floors, and token prices do: `Authorization: Bearer $PRICING_SERVICE_TOKEN`.
@@ -189,27 +171,14 @@ MARKET_SIM_PATH=/path/to/market-sim python scripts/regenerate_fixtures.py
 
 MIT. Copyright 2026 Fyber Labs. See `LICENSE`.
 
-## Verify an Azure runtime release
+## Automatic image publication
 
-The main-only **Publish the qualified runtime version to Azure** workflow
-publishes the qualified image under the authorized `vX.Y.Z` in the release
-registry. Supply the successful tagged release run that tested and published the GHCR version.
-The publisher records the attested manifest in its successful run summary.
-
-Decode the base64 value labeled `ACR manifest base64` in that summary:
-
-```sh
-printf '%s' "$MANIFEST_BASE64" | base64 -d > runtime-release-manifest.json
-gh attestation verify runtime-release-manifest.json --repo hyperme-sh/pricing \
-  --signer-workflow hyperme-sh/pricing/.github/workflows/publish-azure-runtime.yml \
-  --source-ref refs/heads/main
-```
-
-Confirm that the manifest's `test_run_id` names a successful `release.yml`
-run for `source_sha`. For an authorized promotion, inspect the selected
-`vX.Y.Z` tag in GHCR and in Azure Container Registry; each manifest digest
-must equal the signed manifest's `digest`. Deploy and pull using the
-authorized version tag.
+Each push to `main` builds the runtime and allocates the next Git patch tag
+on the major.minor line declared in `pyproject.toml`. CI publishes that version
+to `ghcr.io/hyperme-sh/hypermesh-pricing` and `acrfybereus2cg47.azurecr.io/hypermesh-pricing`. Only the current main revision advances `latest`.
+Retries reuse the Git tag and copy a missing version from the other registry.
+Registry write failures fail the run. Publication never depends on matching
+image digests. Infra polls for TEST updates and manages production separately.
 
 ## Container image selection
 
