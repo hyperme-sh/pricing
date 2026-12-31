@@ -149,16 +149,26 @@ def estimate_calibration(
     return calibrated
 
 
-def gross_up_component_cents(cost_cents: int, take: Decimal) -> int:
-    """Ceiling gross-up so the component survives the platform take."""
+def gross_up_component_cents(
+    cost_cents: int,
+    take: Decimal,
+    *,
+    processor_pct: Decimal = Decimal(0),
+) -> int:
+    """Ceiling gross-up so the component survives take and optional processor fees."""
     if cost_cents < 0:
         raise ValueError("cost_cents must be >= 0")
     if not (Decimal(0) <= take < 1):
         raise ValueError("take must be in [0, 1)")
+    if not (Decimal(0) <= processor_pct < 1):
+        raise ValueError("processor_pct must be in [0, 1)")
+    denominator = Decimal(1) - take - processor_pct
+    if denominator <= 0:
+        raise ValueError("take plus processor_pct must be below 1")
     if cost_cents == 0:
         return 0
     dollars = Decimal(cost_cents) / Decimal(100)
-    return ceil_cents(dollars / (Decimal(1) - take))
+    return ceil_cents(dollars / denominator)
 
 
 def review_components_from_ruleset(raw: dict) -> tuple[int, int]:

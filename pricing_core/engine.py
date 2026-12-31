@@ -79,7 +79,7 @@ def price_floor(payload: dict, ruleset: Ruleset | None = None) -> dict:
         )
     except (TypeError, ValueError) as exc:
         raise EngineError(str(exc)) from exc
-    review_hour_billed = gross_up_component_cents(review_hour_cost, take)
+    review_hour_billed = gross_up_component_cents(review_hour_cost, take, processor_pct=processor_pct)
     reserve_with_review = quote["reserve_cents"] + review_hour_billed
     body = {
         "engine_version": ENGINE_VERSION,
@@ -104,6 +104,23 @@ def _review_per_1k_cost(payload: dict, rules: Ruleset) -> int:
         return _as_cents(payload["aiuditor_review_per_1k_cents"], "aiuditor_review_per_1k_cents")
     ruleset_per_1k, _ = review_components_from_ruleset(rules.raw)
     return ruleset_per_1k
+
+
+def _pool_review_billed_cents(
+    raw: dict,
+    rules: Ruleset,
+    pool_id: str,
+    review_hour_cost: int,
+    processor: tuple[Decimal, Decimal, int, Decimal | None],
+) -> int:
+    if review_hour_cost <= 0:
+        return 0
+    take_raw = raw.get("take")
+    if take_raw is None:
+        raise EngineError(f"{pool_id}: take is required when aiuditor_review_per_hour_cents is set")
+    take = parse_decimal(take_raw)
+    pct, _per_hour, _fixed, _hours = processor
+    return gross_up_component_cents(review_hour_cost, take, processor_pct=pct)
 
 
 def _pool_review_per_hour_cents(raw: dict, rules: Ruleset, pool_id: str) -> int:
@@ -274,6 +291,7 @@ def _price_round(payload: dict, ruleset: Ruleset | None, *, day_ahead: bool) -> 
         raise EngineError("orders must be a list")
 
     processor = _processor(payload)
+    round_processor = processor
     prepared = [
         _prepare_pool(
             raw, rules, day_ahead=day_ahead, degraded=degraded, processor=processor
@@ -510,18 +528,16 @@ def _prepare_pool(
         )
     if tiers is None:
         reserve, reserve_source = _reserve_for_pool(
-            raw, reserve_in, stepped, pool_id, _processor_for_pool(raw, processor)
+            raw, reserve_in, stepped, pool_id, _processor_for_pool(raw, processor), rules
         )
     else:
         # Tier reserves are already per box. They replace the single floor formula.
         reserve, reserve_source = reserve_in, "tiers"
-    pool_review_hour = _pool_review_per_hour_cents(raw, rules, pool_id)
-    if pool_review_hour:
-        take_raw = raw.get("take")
-        if take_raw is None:
-            raise EngineError(f"{pool_id}: take is required when aiuditor_review_per_hour_cents is set")
-        take = parse_decimal(take_raw)
-        reserve += gross_up_component_cents(pool_review_hour, take)
+    review_hour_cost = _pool_review_per_hour_cents(raw, rules, pool_id)
+    if review_hour_cost and tiers is not None:
+        billed = _pool_review_billed_cents(raw, rules, pool_id, review_hour_cost, processor)
+        tiers = [(tier_reserve + billed, hours) for tier_reserve, hours in tiers]
+        reserve = min(tier_reserve for tier_reserve, _hours in tiers)
     cap = corridor_cap_cents(
         reserve,
         median,
@@ -573,6 +589,7 @@ def _reserve_for_pool(
     stepped: BoostState,
     pool_id: str,
     processor: tuple[Decimal, Decimal, int, Decimal | None],
+    rules: Ruleset,
 ) -> tuple[int, str]:
     """Reserve in force for this round.
 
@@ -603,6 +620,9 @@ def _reserve_for_pool(
             processor_pct=pct,
             processor_fixed_per_hour=per_hour,
         )
+        review_hour = _pool_review_per_hour_cents(raw, rules, pool_id)
+        if review_hour:
+            quoted += gross_up_component_cents(review_hour, take, processor_pct=pct)
     except (TypeError, ValueError) as exc:
         raise EngineError(f"{pool_id}: {exc}") from exc
     return quoted, "floor"

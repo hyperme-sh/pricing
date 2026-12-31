@@ -13,7 +13,7 @@ from pricing_core.aiuditor_review import (
     gross_up_component_cents,
     model_costs_from_object,
 )
-from pricing_core.engine import EngineError, price_aiuditor_review_calibration, price_floor, price_tokens
+from pricing_core.engine import EngineError, price_aiuditor_review_calibration, price_floor, price_realtime, price_tokens
 
 
 def test_calibrate_from_measured_divides_cost():
@@ -118,6 +118,41 @@ def test_calibration_api_measured():
     )
     assert body["review_per_1k_cents"] == 1
     assert body["review_per_hour_cents"] == 3
+
+
+def test_round_does_not_add_review_to_request_reserve_twice():
+    floor = price_floor(
+        {
+            "loaded_kw": "1",
+            "tariff_per_kwh": "0.1",
+            "overhead": "0",
+            "capex": "5000",
+            "take": "0.12",
+            "boost": "1",
+            "aiuditor_review_per_hour_cents": 5,
+            "ruleset_version": "2026-09-25.2",
+        }
+    )
+    round_body = price_realtime(
+        {
+            "round_id": "r-review",
+            "ruleset_version": "2026-09-25.2",
+            "pools": [
+                {
+                    "pool_id": "h100@default",
+                    "class_id": "h100",
+                    "region": "default",
+                    "supply_hours": "1",
+                    "n_hosts": 3,
+                    "reserve_cents": floor["reserve_cents"],
+                    "prev_base_cents": floor["reserve_cents"],
+                    "trailing_util_24h": "0.2",
+                }
+            ],
+            "orders": [],
+        }
+    )
+    assert round_body["pools"][0]["reserve_cents"] == floor["reserve_cents"]
 
 
 def test_calibration_api_rejects_empty_denominators():
