@@ -68,6 +68,33 @@ def test_schema_rejects_a_baked_in_take_and_a_missing_knob():
         validate_ruleset(missing)
 
 
+def test_aiuditor_ruleset_is_a_new_file_with_zero_components_until_calibration():
+    path = ruleset_dir() / "2026-12-31.1.json"
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    sidecar = (path.parent / f"{path.name}.sha256").read_text(encoding="utf-8").strip()
+    assert sidecar == digest
+    loaded = load_ruleset("2026-12-31.1")
+    assert loaded.raw["aiuditor"]["review_per_1k_cents"] == 0
+    assert loaded.raw["aiuditor"]["calibration"]["tokens_per_review_input"] == 2200
+
+
+def test_aiuditor_ruleset_publishes_gpt_4o_mini_estimate():
+    path = ruleset_dir() / "2026-12-31.3.json"
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    sidecar = (path.parent / f"{path.name}.sha256").read_text(encoding="utf-8").strip()
+    assert sidecar == digest
+    loaded = load_ruleset("2026-12-31.3")
+    aiuditor = loaded.raw["aiuditor"]
+    assert aiuditor["review_per_1k_cents"] == 0
+    assert aiuditor["review_per_request_millicents"] == 42
+    assert aiuditor["review_per_1k_millicents"] == 0
+    assert aiuditor["review_per_hour_cents"] == 0
+    assert aiuditor["calibration"]["method"] == "estimated"
+    assert aiuditor["calibration"]["reviewer_model"] == "gpt-4o-mini"
+    assert aiuditor["calibration"]["cost_per_review_usd"] == "0.00042"
+    assert any("model-reviewed request" in line for line in loaded.raw["public"]["lines"])
+
+
 def test_lock_ruleset_is_a_new_file_and_does_not_edit_the_first():
     first = ruleset_dir() / "2026-09-25.1.json"
     assert hashlib.sha256(first.read_bytes()).hexdigest() == PINNED_SHA256

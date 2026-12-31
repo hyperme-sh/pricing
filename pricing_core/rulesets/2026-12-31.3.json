@@ -1,0 +1,85 @@
+{
+  "version": "2026-12-31.3",
+  "source": "Simulated defaults from the private market-sim reference (seed 5547) and the 2026-09-25 pricing memos. AIuditor review_per_request_millicents is a unit rate for billing to add once per request where a model review actually runs—not rules-only, deterministic_only, cached, or replayed. Pricing does not fold it into per-1k inference; hourly review cents 0 until throughput sourced. Interim gpt-4o-mini list rates (https://developers.openai.com/api/docs/models/gpt-4o-mini; deprecated; retrieved 2026-12-30): per_review_usd = 2200×input + 150×output = 0.00042 → 42 millicents. Planned GPT-6 Luna (https://developers.openai.com/api/docs/models/gpt-6-luna) ~30 millicents at 2200/150 before reasoning tokens. Production reviewer: ai-service AI_REVIEW_POLICY_JSON select_reviewer (review_config.py L108–114). Platform fee (take) not set here.",
+  "effective_from": "2027-01-01T00:00:00Z",
+  "changelog": {
+    "previous_version": "2026-12-31.1",
+    "summary": "Unit flat charge per model-reviewed request (42 millicents); not rules-only/cached/replay; hourly pending."
+  },
+  "floor": {
+    "depreciation_years": 3,
+    "hours_per_year": 8760,
+    "u_min": "0.30",
+    "u_max": "0.70",
+    "u_default": "0.50",
+    "residual_default": "0"
+  },
+  "boost": {
+    "mode": "conditional",
+    "b_max": "1.3",
+    "u_low": "0.35",
+    "u_high": "0.55",
+    "hysteresis": "0.03",
+    "smooth": "0.25",
+    "window_hours": 24,
+    "min_hosts": 3,
+    "thin_plateau": true
+  },
+  "controller": {
+    "delta": "0.025",
+    "target_util": "0.70",
+    "kappa": "3",
+    "lambda": "1.5",
+    "round_minutes": 15
+  },
+  "market": {
+    "tip_cap": "0.10",
+    "share_cap": "0.25",
+    "day_ahead_share_max": "0.75",
+    "max_passes": 50,
+    "pain_hysteresis": "0.05",
+    "smoothing_alpha": "0.30",
+    "day_ahead_upgrade": true,
+    "lock_hours_max": 24
+  },
+  "public": {
+    "lines": [
+      "Prices move at most 2.5% per 15 minutes",
+      "Prices step toward the pool being 70% busy",
+      "Spike cap: 3x the floor-based reserve",
+      "When the recent day-ahead price is higher, the cap is 1.5x that price",
+      "Priority tip capped at 10% of the live price",
+      "New or quiet pools get up to a 1.3x floor boost that fades as the pool reaches 55% busy",
+      "The full boost holds while the pool is at or below 35% busy",
+      "The quiet-pool boost uses the last 24 hours of real-time use",
+      "No org may take more than 25% of a scarce pool",
+      "At most 75% of offered hours are sold a day ahead",
+      "A pool with fewer than 3 hosts is priced at its reserve",
+      "Hardware cost in the floor is spread over 3 years, assuming the machine is busy between 30% and 70% of the time",
+      "When utilization is not supplied, the floor assumes 50% busy",
+      "A day-ahead award can move up to a higher choice when the cleared price allows it",
+      "A real-time fill locks its price for up to 24 hours",
+      "A separate flat charge per model-reviewed request applies when a model review runs (not rules-only, deterministic_only, cached, or replayed), including fallback routes"
+    ]
+  },
+  "aiuditor": {
+    "review_per_1k_cents": 0,
+    "review_per_1k_millicents": 0,
+    "review_per_request_millicents": 42,
+    "review_per_hour_cents": 0,
+    "calibration": {
+      "method": "estimated",
+      "reviewer_model": "gpt-4o-mini",
+      "replacement_reviewer_model": "gpt-6-luna",
+      "model_cost_source": "https://developers.openai.com/api/docs/models/gpt-4o-mini ($0.15/1M input, $0.60/1M output; deprecated; retrieved 2026-12-30)",
+      "replacement_model_source": "https://developers.openai.com/api/docs/models/gpt-6-luna (retrieved 2026-12-30)",
+      "reviewer_model_source": "hyperme-sh/ai-service review_config.py select_reviewer L108-L114; Plane AI_REVIEW_MODEL_COSTS_JSON operator-required (plane#230)",
+      "tokens_per_review_input": 2200,
+      "tokens_per_review_output": 150,
+      "content_token_cap": 2000,
+      "review_fraction": "1",
+      "cost_per_review_usd": "0.00042",
+      "hourly_calibration": "pending"
+    }
+  }
+}

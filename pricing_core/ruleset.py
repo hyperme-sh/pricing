@@ -16,6 +16,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 
+from pricing_core.aiuditor_review import aiuditor_section_effective_for_quotes
 from pricing_core.money import D, parse_decimal
 from pricing_core.transparency import choose_active, customer_visible, known_parameter_paths, public_lines
 
@@ -23,6 +24,8 @@ from pricing_core.transparency import choose_active, customer_visible, known_par
 _PUBLISHED_FILES = {
     "2026-09-25.1": "2026-09-25.1.json",
     "2026-09-25.2": "2026-09-25.2.json",
+    "2026-12-31.1": "2026-12-31.1.json",
+    "2026-12-31.3": "2026-12-31.3.json",
 }
 PUBLISHED_VERSIONS = tuple(_PUBLISHED_FILES)
 
@@ -89,6 +92,46 @@ def file_sha256(path: Path) -> str:
     digest = hashlib.sha256()
     digest.update(path.read_bytes())
     return digest.hexdigest()
+
+
+def earliest_aiuditor_effective_from(*, root: Path | None = None) -> datetime | None:
+    """When AIuditor review fields first become effective among published rulesets."""
+    directory = root or ruleset_dir()
+    earliest: datetime | None = None
+    for version in PUBLISHED_VERSIONS:
+        path = directory / _PUBLISHED_FILES[version]
+        if not path.is_file():
+            continue
+        loaded = load_ruleset(version, root=directory)
+        if not isinstance(loaded.raw.get("aiuditor"), dict):
+            continue
+        effective = parse_effective_from(loaded.raw["effective_from"])
+        if earliest is None or effective < earliest:
+            earliest = effective
+    return earliest
+
+
+def with_aiuditor_from_active(pinned: Ruleset, as_of: datetime, *, root: Path | None = None) -> Ruleset:
+    """Overlay ``aiuditor`` from the ruleset active at ``as_of`` when a pin omits it or carries zero amounts."""
+    pinned_ai = pinned.raw.get("aiuditor")
+    threshold = earliest_aiuditor_effective_from(root=root)
+    if threshold is None or as_of < threshold:
+        return pinned
+    active_name = active_version(as_of, root=root)
+    active = load_ruleset(active_name, root=root)
+    active_ai = active.raw.get("aiuditor")
+    if not isinstance(active_ai, dict):
+        return pinned
+    if isinstance(pinned_ai, dict) and aiuditor_section_effective_for_quotes(pinned_ai, active_ai):
+        return pinned
+    merged = dict(pinned.raw)
+    merged["aiuditor"] = active_ai
+    return Ruleset(
+        version=pinned.version,
+        sha256=pinned.sha256,
+        source=pinned.source,
+        raw=merged,
+    )
 
 
 def active_version(as_of: datetime, *, root: Path | None = None) -> str:
@@ -282,6 +325,30 @@ def validate_ruleset(raw: object) -> None:
         raise RulesetError("market.day_ahead_upgrade must be a boolean")
     if "lock_hours_max" in market:
         _positive_int(market["lock_hours_max"], "market.lock_hours_max")
+    if "aiuditor" in raw:
+        aiuditor = _section(raw, "aiuditor")
+        for key in (
+            "review_per_1k_cents",
+            "review_per_hour_cents",
+            "review_per_1k_millicents",
+            "review_per_request_millicents",
+        ):
+            if key not in aiuditor:
+                continue
+            value = aiuditor.get(key, 0)
+            if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                raise RulesetError(f"aiuditor.{key} must be a non-negative integer")
+        calibration = aiuditor.get("calibration")
+        if calibration is not None:
+            if not isinstance(calibration, dict):
+                raise RulesetError("aiuditor.calibration must be an object")
+            for key in ("tokens_per_review_input", "tokens_per_review_output"):
+                if key in calibration:
+                    _positive_int(calibration[key], f"aiuditor.calibration.{key}")
+            if "review_fraction" in calibration:
+                fraction = parse_decimal(calibration["review_fraction"])
+                if not (Decimal(0) <= fraction <= 1):
+                    raise RulesetError("aiuditor.calibration.review_fraction must be in [0, 1]")
     _check_transparency(raw)
 
 
@@ -323,6 +390,13 @@ def _check_transparency(raw: dict) -> None:
     for section in ("floor", "boost", "controller", "market"):
         for key in raw[section]:
             path = f"{section}.{key}"
+            if path not in known_parameter_paths():
+                raise RulesetError(f"unclassified parameter {path}")
+            customer_visible(path, raw)
+    aiuditor = raw.get("aiuditor")
+    if isinstance(aiuditor, dict):
+        for key in aiuditor:
+            path = f"aiuditor.{key}"
             if path not in known_parameter_paths():
                 raise RulesetError(f"unclassified parameter {path}")
             customer_visible(path, raw)

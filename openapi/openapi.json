@@ -282,6 +282,67 @@
         }
       }
     },
+    "/v1/aiuditor-review/calibrate": {
+      "post": {
+        "summary": "Aiuditor Review Calibrate",
+        "operationId": "aiuditor_review_calibrate_v1_aiuditor_review_calibrate_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiuditorReviewCalibrateIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiuditorReviewCalibrateOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/token-prices": {
       "post": {
         "summary": "Token Prices",
@@ -346,6 +407,426 @@
   },
   "components": {
     "schemas": {
+      "AiuditorReviewCalibrateIn": {
+        "properties": {
+          "method": {
+            "type": "string",
+            "enum": [
+              "measured",
+              "estimated"
+            ],
+            "title": "Method",
+            "default": "measured"
+          },
+          "customer_review_cost_usd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Review Cost Usd"
+          },
+          "customer_review_cost_token_usd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Review Cost Token Usd"
+          },
+          "customer_review_cost_hour_usd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Review Cost Hour Usd"
+          },
+          "token_model_review_count": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token Model Review Count",
+            "description": "Count of Plane aiuditor.review usage rows where a model review ran with positive customer cost for this sales type. Excludes deterministic_only, rules-only, cached, and replayed outcomes that did not invoke a billed model review. Token sales attribution."
+          },
+          "hourly_model_review_count": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hourly Model Review Count",
+            "description": "Count of Plane aiuditor.review usage rows where a model review ran with positive customer cost for this sales type. Excludes deterministic_only, rules-only, cached, and replayed outcomes that did not invoke a billed model review. Hourly sales attribution."
+          },
+          "tokens_sold": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tokens Sold",
+            "description": "Required for measured calibration (may be zero when calibrating per-request millicents only). Optional for estimated."
+          },
+          "hours_sold": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hours Sold",
+            "description": "Hours sold in the calibration window. Required for measured (may be zero when calibrating per-request millicents only). Optional for estimated."
+          },
+          "model_costs": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "number"
+                      }
+                    ]
+                  },
+                  "type": "object"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Costs"
+          },
+          "reviewer_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewer Model"
+          },
+          "input_tokens_per_review": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Input Tokens Per Review",
+            "default": 2200
+          },
+          "output_tokens_per_review": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Output Tokens Per Review",
+            "default": 150
+          },
+          "request_tokens_per_body": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Request Tokens Per Body",
+            "description": "Design content token cap (default 2000) recorded on estimated calibration output.",
+            "default": 2000
+          },
+          "model_cost_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Cost Source"
+          },
+          "review_fraction": {
+            "type": "string",
+            "title": "Review Fraction",
+            "description": "Fraction of requests that trigger a model review, for aggregate volume projections only; does not scale review_per_request_millicents. At most 6 decimal places; exponent not below 10^-6.",
+            "default": "1"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "AiuditorReviewCalibrateIn"
+      },
+      "AiuditorReviewCalibrateOut": {
+        "properties": {
+          "engine_version": {
+            "type": "string",
+            "title": "Engine Version"
+          },
+          "method": {
+            "type": "string",
+            "title": "Method"
+          },
+          "review_per_1k_cents": {
+            "type": "integer",
+            "title": "Review Per 1K Cents",
+            "default": 0
+          },
+          "review_per_hour_cents": {
+            "type": "integer",
+            "title": "Review Per Hour Cents"
+          },
+          "review_per_1k_millicents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Per 1K Millicents"
+          },
+          "review_per_request_millicents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Per Request Millicents",
+            "description": "Unit price in thousandths of a cent for one model-reviewed request at cost (not grossed up by take). Applies only when a model review actually runs\u2014not for rules-only, deterministic_only, cached, or replayed outcomes. Pricing returns this rate; the billing consumer adds it once per model-reviewed request."
+          },
+          "customer_review_cost_usd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Review Cost Usd"
+          },
+          "tokens_sold": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tokens Sold"
+          },
+          "hours_sold": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hours Sold"
+          },
+          "review_cost_token_share_usd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Cost Token Share Usd"
+          },
+          "review_cost_hour_share_usd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Cost Hour Share Usd"
+          },
+          "token_model_review_count": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token Model Review Count",
+            "description": "Count of Plane aiuditor.review usage rows where a model review ran with positive customer cost for this sales type. Excludes deterministic_only, rules-only, cached, and replayed outcomes that did not invoke a billed model review. Echoed from measured input."
+          },
+          "hourly_model_review_count": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hourly Model Review Count",
+            "description": "Count of Plane aiuditor.review usage rows where a model review ran with positive customer cost for this sales type. Excludes deterministic_only, rules-only, cached, and replayed outcomes that did not invoke a billed model review. Echoed from measured input."
+          },
+          "cost_per_review_usd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Per Review Usd"
+          },
+          "request_tokens_per_body": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Tokens Per Body"
+          },
+          "review_fraction": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Fraction"
+          },
+          "reviewer_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewer Model"
+          },
+          "model_cost_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Cost Source"
+          },
+          "hourly_calibration": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hourly Calibration"
+          },
+          "content_token_cap": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Token Cap"
+          },
+          "tokens_per_review_input": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tokens Per Review Input"
+          },
+          "tokens_per_review_output": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tokens Per Review Output"
+          },
+          "request_hash": {
+            "type": "string",
+            "title": "Request Hash"
+          },
+          "idempotency_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idempotency Key"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "engine_version",
+          "method",
+          "review_per_hour_cents",
+          "request_hash"
+        ],
+        "title": "AiuditorReviewCalibrateOut"
+      },
       "BoostIn": {
         "properties": {
           "applied": {
@@ -518,6 +999,18 @@
             ],
             "title": "Ruleset Version"
           },
+          "aiuditor_review_per_hour_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aiuditor Review Per Hour Cents"
+          },
           "loaded_kw": {
             "type": "string",
             "title": "Loaded Kw"
@@ -639,6 +1132,23 @@
           "reserve_cents": {
             "type": "integer",
             "title": "Reserve Cents"
+          },
+          "reserve_includes_aiuditor_review": {
+            "type": "boolean",
+            "title": "Reserve Includes Aiuditor Review",
+            "description": "True when reserve_cents already includes the billed hourly AIuditor component.",
+            "default": false
+          },
+          "aiuditor_review_per_hour_cents": {
+            "type": "integer",
+            "title": "Aiuditor Review Per Hour Cents",
+            "default": 0
+          },
+          "aiuditor_review_per_hour_billed_cents": {
+            "type": "integer",
+            "title": "Aiuditor Review Per Hour Billed Cents",
+            "description": "Hourly review cents billed into the reserve at cost (processor gross-up only).",
+            "default": 0
           },
           "floor_usd": {
             "type": "string",
@@ -1038,6 +1548,30 @@
                 "type": "null"
               }
             ]
+          },
+          "aiuditor_review_per_hour_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aiuditor Review Per Hour Cents"
+          },
+          "reserve_includes_aiuditor_review": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reserve Includes Aiuditor Review",
+            "description": "True when reserve_cents already includes the billed hourly AIuditor component."
           }
         },
         "additionalProperties": false,
@@ -1144,6 +1678,12 @@
           "reserve_source": {
             "type": "string",
             "title": "Reserve Source"
+          },
+          "reserve_includes_aiuditor_review": {
+            "type": "boolean",
+            "title": "Reserve Includes Aiuditor Review",
+            "description": "True when this pool's reserve includes billed hourly AIuditor review.",
+            "default": false
           },
           "boost": {
             "$ref": "#/components/schemas/BoostOut"
@@ -1672,6 +2212,54 @@
             "type": "string",
             "title": "U Batch",
             "default": "1"
+          },
+          "aiuditor_review_per_request_millicents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aiuditor Review Per Request Millicents",
+            "description": "Unit price in thousandths of a cent for one model-reviewed request at cost (not grossed up by take). Applies only when a model review actually runs\u2014not for rules-only, deterministic_only, cached, or replayed outcomes. Pricing returns this rate; the billing consumer adds it once per model-reviewed request."
+          },
+          "aiuditor_review_per_hour_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aiuditor Review Per Hour Cents"
+          },
+          "reserve_includes_aiuditor_review": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reserve Includes Aiuditor Review",
+            "description": "True when base/reserve already include the billed hourly AIuditor component."
+          },
+          "processor_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Processor Pct"
           }
         },
         "additionalProperties": false,
@@ -1766,6 +2354,18 @@
           "u_batch": {
             "type": "string",
             "title": "U Batch"
+          },
+          "aiuditor_review_per_request_millicents": {
+            "type": "integer",
+            "title": "Aiuditor Review Per Request Millicents",
+            "description": "Unit price in thousandths of a cent for one model-reviewed request at cost (not grossed up by take). Applies only when a model review actually runs\u2014not for rules-only, deterministic_only, cached, or replayed outcomes. Pricing returns this rate; the billing consumer adds it once per model-reviewed request.",
+            "default": 0
+          },
+          "aiuditor_review_per_request_billed_millicents": {
+            "type": "integer",
+            "title": "Aiuditor Review Per Request Billed Millicents",
+            "description": "Billed unit price in thousandths of a cent per model-reviewed request. Equals aiuditor_review_per_request_millicents (pass-through at cost; no processor fee on per-request review). Processor fees apply only to hourly AIuditor reserves when configured. Same applicability: model review only; billing consumer adds once per qualifying request.",
+            "default": 0
           },
           "request_hash": {
             "type": "string",

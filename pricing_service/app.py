@@ -26,6 +26,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pricing_core import ENGINE_VERSION
 from pricing_core.engine import (
     EngineError,
+    price_aiuditor_review_calibration,
     price_day_ahead,
     price_floor,
     price_realtime,
@@ -34,6 +35,8 @@ from pricing_core.engine import (
 from pricing_core.ruleset import RulesetError, RulesetNotFound, active_version, list_rulesets, load_ruleset
 from pricing_core.transparency import customer_ruleset_document, utc_now
 from pricing_service.schemas import (
+    AiuditorReviewCalibrateIn,
+    AiuditorReviewCalibrateOut,
     FloorIn,
     FloorOut,
     HealthOut,
@@ -192,6 +195,23 @@ def create_app() -> FastAPI:
         idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     ) -> Any:
         return _priced(price_day_ahead, body.model_dump(exclude_none=True), idempotency_key, response)
+
+    @app.post(
+        "/v1/aiuditor-review/calibrate",
+        response_model=AiuditorReviewCalibrateOut,
+        dependencies=[Depends(_documented_bearer)],
+    )
+    def aiuditor_review_calibrate(
+        body: AiuditorReviewCalibrateIn,
+        response: Response,
+        idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    ) -> Any:
+        return _priced(
+            price_aiuditor_review_calibration,
+            body.model_dump(exclude_none=True),
+            idempotency_key,
+            response,
+        )
 
     @app.post("/v1/token-prices", response_model=TokenPriceOut, dependencies=[Depends(_documented_bearer)])
     def token_prices(
