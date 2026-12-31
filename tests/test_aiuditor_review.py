@@ -65,6 +65,20 @@ def test_effective_review_cents_raises_override_only():
     assert effective_review_cents(8, 5) == 8
 
 
+def test_estimate_honors_complete_flat_usd():
+    costs = model_costs_from_object(
+        {"flat-model": {"complete_flat_usd": "0.00042", "input_per_million": "0", "output_per_million": "0"}}
+    )
+    out = estimate_calibration(
+        model_costs=costs,
+        reviewer_model="flat-model",
+        tokens_per_review_input=2200,
+        tokens_per_review_output=150,
+    )
+    assert out["review_per_request_millicents"] == 42
+    assert out["cost_per_review_usd"] == "0.00042"
+
+
 def test_estimate_uses_per_review_formula_not_invented_volumes():
     costs = model_costs_from_object(
         {
@@ -92,7 +106,8 @@ def test_estimate_uses_per_review_formula_not_invented_volumes():
         review_fraction="1",
     )
     assert out["method"] == "estimated"
-    assert out["review_per_1k_millicents"] == 21
+    assert out["review_per_request_millicents"] == 42
+    assert out["review_per_1k_millicents"] == 0
     assert out["review_per_1k_cents"] == 0
     assert out["review_per_hour_cents"] == 0
 
@@ -104,7 +119,7 @@ def test_review_pass_through_ignores_take_but_grosses_processor():
     )
 
 
-def test_token_prices_add_review_at_cost_not_take():
+def test_token_prices_expose_flat_review_at_cost_not_in_per_1k():
     base = price_tokens(
         {
             "base_cents": 200,
@@ -113,7 +128,7 @@ def test_token_prices_add_review_at_cost_not_take():
             "input_tokens_per_second": "100",
             "output_tokens_per_second": "50",
             "u_batch": "1",
-            "aiuditor_review_per_1k_cents": 10,
+            "aiuditor_review_per_request_millicents": 420,
             "ruleset_version": "2026-09-25.2",
         }
     )
@@ -128,9 +143,9 @@ def test_token_prices_add_review_at_cost_not_take():
             "ruleset_version": "2026-09-25.2",
         }
     )
-    assert base["aiuditor_review_per_1k_cents"] == 10
-    assert base["aiuditor_review_per_1k_billed_cents"] == 10
-    assert base["input_per_1k_cents"] == plain["input_per_1k_cents"] + 10
+    assert base["aiuditor_review_per_request_millicents"] == 420
+    assert base["aiuditor_review_per_request_billed_millicents"] == 420
+    assert base["input_per_1k_cents"] == plain["input_per_1k_cents"]
     assert base["output_per_1k_cents"] == plain["output_per_1k_cents"]
 
 
@@ -141,7 +156,7 @@ def test_token_inference_excludes_billed_hourly_review_when_reserve_is_marked_in
         "output_tokens_per_second": "1000",
         "u_batch": "1",
         "aiuditor_review_per_hour_cents": 100,
-        "aiuditor_review_per_1k_cents": 50,
+        "aiuditor_review_per_request_millicents": 5000,
         "ruleset_version": "2026-09-25.2",
     }
     inclusive = price_tokens(
@@ -195,7 +210,7 @@ def test_token_prices_from_floor_reserve_use_inclusive_marker():
             "reserve_includes_aiuditor_review": floor["reserve_includes_aiuditor_review"],
             "take": "0",
             "aiuditor_review_per_hour_cents": 100,
-            "aiuditor_review_per_1k_cents": 50,
+            "aiuditor_review_per_request_millicents": 5000,
             "input_tokens_per_second": "1000",
             "output_tokens_per_second": "1000",
             "ruleset_version": "2026-09-25.2",
@@ -256,7 +271,7 @@ def test_pinned_ruleset_upgrades_aiuditor_section_after_effective():
 def test_pinned_zero_aiuditor_ruleset_upgrades_to_active_estimate():
     pinned = load_ruleset("2026-12-31.1")
     after = with_aiuditor_from_active(pinned, datetime(2027, 6, 1, tzinfo=timezone.utc))
-    assert after.raw["aiuditor"]["review_per_1k_millicents"] == 21
+    assert after.raw["aiuditor"]["review_per_request_millicents"] == 42
 
 
 def test_round_applies_review_to_legacy_request_reserve():

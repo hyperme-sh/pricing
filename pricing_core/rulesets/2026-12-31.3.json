@@ -1,10 +1,10 @@
 {
   "version": "2026-12-31.3",
-  "source": "Simulated defaults from the private market-sim reference (seed 5547) and the 2026-09-25 pricing memos. AIuditor review pass-through uses gpt-4o-mini list rates from https://developers.openai.com/api/docs/models/gpt-4o-mini ($0.15/1M input, $0.60/1M output; model marked deprecated; retrieved 2026-12-30) as the planning fallback because production reviewer choice comes from the first qualifying entry in ai-service AI_REVIEW_POLICY_JSON (hyperme-sh/ai-service src/ai_service/infrastructure/review_config.py select_reviewer, lines 108–114; ai-service#22) and Plane AI_REVIEW_MODEL_COSTS_JSON is operator-supplied with no committed default (plane#230). per_review_usd = 2200×input_rate + 150×output_rate (design budget: ~200 system + up to 2000 content in the 2200 input tokens, not doubled). review_usd_per_1k_request = per_review_usd / 2000 × 1000 at the content cap → review_per_1k_millicents 21 (0.021¢ per 1k input request tokens). Integer review_per_1k_cents is 0 (rounds away); millicents carry the rate. Token quotes add review to input per-1k only. Per-1k linear rate has no per-request 2000-token billing cap (known limitation). review_per_hour_cents stays 0 until reviewed-requests-per-hour is sourced. Not measured prices, utilization, or revenue. The platform fee (take) is not set here.",
+  "source": "Simulated defaults from the private market-sim reference (seed 5547) and the 2026-09-25 pricing memos. AIuditor review pass-through uses gpt-4o-mini list rates from https://developers.openai.com/api/docs/models/gpt-4o-mini ($0.15/1M input, $0.60/1M output; deprecated; retrieved 2026-12-30) as the interim planning basis; replace with GPT-6 Luna (https://developers.openai.com/api/docs/models/gpt-6-luna) or operator AI_REVIEW_MODEL_COSTS_JSON before gpt-4o-mini shutdown. Production reviewer: ai-service AI_REVIEW_POLICY_JSON select_reviewer (review_config.py L108–114). per_review_usd = 2200×input_rate + 150×output_rate = 0.00042; review_per_request_millicents 42. review_per_1k_millicents deprecated at 0. Hourly review cents 0 until throughput sourced. Platform fee (take) not set here.",
   "effective_from": "2027-01-01T00:00:00Z",
   "changelog": {
-    "previous_version": "2026-12-31.2",
-    "summary": "Corrects review estimate (2200/150 per review, 21 millicents/1k at cap); OpenAI docs citation."
+    "previous_version": "2026-12-31.1",
+    "summary": "Flat per-request AIuditor review (42 millicents); hourly review pending."
   },
   "floor": {
     "depreciation_years": 3,
@@ -59,25 +59,26 @@
       "When utilization is not supplied, the floor assumes 50% busy",
       "A day-ahead award can move up to a higher choice when the cleared price allows it",
       "A real-time fill locks its price for up to 24 hours",
-      "AIuditor request review cost is included in all per-token and hourly prices, including fallback routes"
+      "AIuditor request review cost is included in per-token prices (flat per reviewed request), including fallback routes"
     ]
   },
   "aiuditor": {
     "review_per_1k_cents": 0,
-    "review_per_1k_millicents": 21,
+    "review_per_1k_millicents": 0,
+    "review_per_request_millicents": 42,
     "review_per_hour_cents": 0,
     "calibration": {
       "method": "estimated",
       "reviewer_model": "gpt-4o-mini",
+      "replacement_reviewer_model": "gpt-6-luna",
       "model_cost_source": "https://developers.openai.com/api/docs/models/gpt-4o-mini ($0.15/1M input, $0.60/1M output; deprecated; retrieved 2026-12-30)",
+      "replacement_model_source": "https://developers.openai.com/api/docs/models/gpt-6-luna (retrieved 2026-12-30)",
       "reviewer_model_source": "hyperme-sh/ai-service review_config.py select_reviewer L108-L114; Plane AI_REVIEW_MODEL_COSTS_JSON operator-required (plane#230)",
       "tokens_per_review_input": 2200,
       "tokens_per_review_output": 150,
-      "request_tokens_per_body": 2000,
       "content_token_cap": 2000,
       "review_fraction": "1",
       "cost_per_review_usd": "0.00042",
-      "review_usd_per_1k_request": "0.00021",
       "hourly_calibration": "pending"
     }
   }

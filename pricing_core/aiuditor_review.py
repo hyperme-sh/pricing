@@ -26,21 +26,15 @@ receives the full cost. If the split assigns positive cost to a sales type but
 that type's sold quantity is zero, calibration rejects the input instead of
 silently dropping the cost.
 
-Estimated planning uses the design reviewer budget as fixed ``tokens_per_review_input``
-(about 200 system + up to 2,000 content) plus ``tokens_per_review_output``, not
-adding content again on top of that input total.
+Published token quotes pass review at **cost** as a flat
+``review_per_request_millicents`` charge per reviewed request (one model
+review per request body). Hourly reserves may carry a separate
+``review_per_hour_cents`` component when calibrated; until then hourly review
+is zero.
 
-``per_review_usd = input_rate×tokens_per_review_input + output_rate×tokens_per_review_output``
-``usd_per_1k_request = per_review_usd / request_tokens_per_body × 1000`` (sized at the content cap)
-
-Token quotes add the published review rate to **input** per-1k only (reviews scan the request).
-``review_per_1k_millicents`` is a linear per-1k input rate without a per-request content cap;
-billing that rate against very large requests can exceed one review's cost until a per-request
-quote shape exists.
-
-Rulesets may publish sub-cent precision as ``review_per_1k_millicents`` (thousandths
-of a cent per 1,000 request tokens). Integer ``review_per_1k_cents`` is half-even
-from that millicent rate when set.
+Rulesets may still carry deprecated ``review_per_1k_*`` fields (always zero
+for new publications). Use ``review_per_request_millicents`` (thousandths of
+a cent per request).
 """
 
 from __future__ import annotations
@@ -60,7 +54,12 @@ GPT_4O_MINI_LIST_RATES = {
 }
 GPT_4O_MINI_PRICE_SOURCE = (
     "https://developers.openai.com/api/docs/models/gpt-4o-mini "
-    "($0.15/1M input, $0.60/1M output; model marked deprecated; retrieved 2026-12-30)"
+    "($0.15/1M input, $0.60/1M output; deprecated; retrieved 2026-12-30)"
+)
+GPT_4O_MINI_REPLACEMENT_MODEL = "gpt-6-luna"
+GPT_4O_MINI_REPLACEMENT_SOURCE = (
+    "https://developers.openai.com/api/docs/models/gpt-6-luna "
+    "(OpenAI's efficient model for focused, high-volume tasks; retrieved 2026-12-30)"
 )
 
 
@@ -234,43 +233,11 @@ def calibrate_from_measured(
     return body
 
 
-def review_usd_per_1k_request_tokens(
-    *,
-    model_costs: dict[str, dict[str, Decimal]],
-    reviewer_model: str,
-    tokens_per_review_input: int,
-    tokens_per_review_output: int,
-    request_tokens_per_body: int,
-    content_token_cap: int = DESIGN_REVIEW_CONTENT_TOKEN_CAP,
-    review_fraction: Decimal | str = Decimal(1),
-) -> Decimal:
-    """Review USD per 1,000 request tokens at one review per body (design capacity sizing)."""
-    fraction = parse_decimal(review_fraction)
-    if not (Decimal(0) <= fraction <= 1):
-        raise ValueError("review_fraction must be in [0, 1]")
-    if request_tokens_per_body <= 0:
-        raise ValueError("request_tokens_per_body must be positive")
-    if tokens_per_review_input < 0 or tokens_per_review_output < 0:
-        raise ValueError("review token counts must be non-negative")
-    per_review = cost_per_review_usd(
-        model_costs=model_costs,
-        reviewer_model=reviewer_model,
-        input_tokens=tokens_per_review_input,
-        output_tokens=tokens_per_review_output,
-        use_complete_flat=False,
-    )
-    sizing_tokens = min(request_tokens_per_body, content_token_cap)
-    if sizing_tokens <= 0:
-        raise ValueError("request_tokens_per_body must be positive")
-    dollars_per_body = per_review * fraction
-    return _quantize_cost_usd(dollars_per_body / Decimal(sizing_tokens) * Decimal(1000))
-
-
-def dollars_per_1k_to_millicents(usd_per_1k: Decimal) -> int:
-    """Thousandths of a cent per 1,000 tokens (half-even)."""
-    if usd_per_1k < 0:
-        raise ValueError("usd_per_1k must be non-negative")
-    return int((usd_per_1k * Decimal(100_000)).to_integral_value(rounding=ROUND_HALF_EVEN))
+def usd_to_millicents(usd: Decimal) -> int:
+    """Thousandths of a cent for a USD amount (half-even)."""
+    if usd < 0:
+        raise ValueError("usd must be non-negative")
+    return int((usd * Decimal(100_000)).to_integral_value(rounding=ROUND_HALF_EVEN))
 
 
 def millicents_to_half_even_cents(millicents: int) -> int:
@@ -285,42 +252,36 @@ def estimate_calibration(
     reviewer_model: str,
     tokens_per_review_input: int,
     tokens_per_review_output: int,
-    request_tokens_per_body: int,
+    request_tokens_per_body: int = DESIGN_REVIEW_CONTENT_TOKEN_CAP,
     review_fraction: Decimal | str = Decimal(1),
     content_token_cap: int = DESIGN_REVIEW_CONTENT_TOKEN_CAP,
     model_cost_source: str | None = None,
 ) -> dict[str, int | str]:
-    """Plan per-1k review cost from one review per request body (no invented sales splits)."""
-    usd_per_1k = review_usd_per_1k_request_tokens(
-        model_costs=model_costs,
-        reviewer_model=reviewer_model,
-        tokens_per_review_input=tokens_per_review_input,
-        tokens_per_review_output=tokens_per_review_output,
-        request_tokens_per_body=request_tokens_per_body,
-        content_token_cap=content_token_cap,
-        review_fraction=review_fraction,
-    )
-    millicents = dollars_per_1k_to_millicents(usd_per_1k)
+    """Plan flat per-request review millicents from one model review per body."""
+    fraction = parse_decimal(review_fraction)
+    if not (Decimal(0) <= fraction <= 1):
+        raise ValueError("review_fraction must be in [0, 1]")
     per_review = cost_per_review_usd(
         model_costs=model_costs,
         reviewer_model=reviewer_model,
         input_tokens=tokens_per_review_input,
         output_tokens=tokens_per_review_output,
-        use_complete_flat=False,
+        use_complete_flat=True,
     )
+    request_milli = usd_to_millicents(_quantize_cost_usd(per_review * fraction))
     return {
         "method": "estimated",
         "reviewer_model": reviewer_model,
-        "review_per_1k_millicents": millicents,
-        "review_per_1k_cents": millicents_to_half_even_cents(millicents),
+        "review_per_request_millicents": request_milli,
+        "review_per_1k_millicents": 0,
+        "review_per_1k_cents": 0,
         "review_per_hour_cents": 0,
-        "review_usd_per_1k_request": _cost_str(usd_per_1k),
         "cost_per_review_usd": _cost_str(per_review),
         "request_tokens_per_body": str(request_tokens_per_body),
         "content_token_cap": str(content_token_cap),
         "tokens_per_review_input": str(tokens_per_review_input),
         "tokens_per_review_output": str(tokens_per_review_output),
-        "review_fraction": _plain(parse_decimal(review_fraction)),
+        "review_fraction": _plain(fraction),
         "model_cost_source": model_cost_source or "",
         "hourly_calibration": "pending",
     }
@@ -330,7 +291,6 @@ def gpt_4o_mini_estimate(
     *,
     tokens_per_review_input: int = 2200,
     tokens_per_review_output: int = 150,
-    request_tokens_per_body: int = DESIGN_REVIEW_CONTENT_TOKEN_CAP,
     review_fraction: Decimal | str = Decimal(1),
 ) -> dict[str, int | str]:
     """Published-planning estimate when deploy config does not name a production reviewer model."""
@@ -339,7 +299,6 @@ def gpt_4o_mini_estimate(
         reviewer_model="gpt-4o-mini",
         tokens_per_review_input=tokens_per_review_input,
         tokens_per_review_output=tokens_per_review_output,
-        request_tokens_per_body=request_tokens_per_body,
         review_fraction=review_fraction,
         model_cost_source=GPT_4O_MINI_PRICE_SOURCE,
     )
@@ -405,35 +364,29 @@ def gross_up_component_cents(
     return ceil_cents(dollars / denominator)
 
 
-def review_components_from_ruleset(raw: dict) -> tuple[int, int, int]:
-    """Read published review cost from a ruleset (zeros when absent)."""
+def review_components_from_ruleset(raw: dict) -> tuple[int, int, int, int]:
+    """Read published review components from a ruleset (zeros when absent)."""
     section = raw.get("aiuditor")
     if not isinstance(section, dict):
-        return 0, 0, 0
+        return 0, 0, 0, 0
     per_1k = section.get("review_per_1k_cents", 0)
     per_hour = section.get("review_per_hour_cents", 0)
     per_1k_milli = section.get("review_per_1k_millicents", 0)
-    cents = _as_cents(per_1k, "aiuditor.review_per_1k_cents")
-    millicents = _as_millicents(per_1k_milli, "aiuditor.review_per_1k_millicents")
-    if millicents == 0 and cents > 0:
-        millicents = cents * 1000
-    return cents, millicents, _as_cents(per_hour, "aiuditor.review_per_hour_cents")
+    per_request_milli = section.get("review_per_request_millicents", 0)
+    return (
+        _as_cents(per_1k, "aiuditor.review_per_1k_cents"),
+        _as_millicents(per_1k_milli, "aiuditor.review_per_1k_millicents"),
+        _as_cents(per_hour, "aiuditor.review_per_hour_cents"),
+        _as_millicents(per_request_milli, "aiuditor.review_per_request_millicents"),
+    )
 
 
-def effective_review_per_1k(
-    override_cents: int | None,
-    ruleset_cents: int,
-    ruleset_millicents: int,
-) -> tuple[int, int]:
-    cents, millicents = ruleset_cents, ruleset_millicents
-    if millicents == 0 and cents > 0:
-        millicents = cents * 1000
-    if override_cents is None:
-        return cents, millicents
-    if isinstance(override_cents, bool) or not isinstance(override_cents, int) or override_cents < 0:
-        raise ValueError("review override must be a non-negative integer number of cents")
-    override_milli = override_cents * 1000
-    return max(cents, override_cents), max(millicents, override_milli)
+def effective_review_per_request_millicents(override: int | None, ruleset_millicents: int) -> int:
+    if override is None:
+        return ruleset_millicents
+    if isinstance(override, bool) or not isinstance(override, int) or override < 0:
+        raise ValueError("review override must be a non-negative integer millicents")
+    return max(ruleset_millicents, override)
 
 
 def effective_review_cents(override: int | None, ruleset_cents: int) -> int:
@@ -463,8 +416,9 @@ def aiuditor_section_effective_for_quotes(section: dict, _active_section: dict) 
         return False
     cents = int(section.get("review_per_1k_cents", 0) or 0)
     milli = int(section.get("review_per_1k_millicents", 0) or 0)
+    req_milli = int(section.get("review_per_request_millicents", 0) or 0)
     hour = int(section.get("review_per_hour_cents", 0) or 0)
-    if cents > 0 or milli > 0 or hour > 0:
+    if cents > 0 or milli > 0 or req_milli > 0 or hour > 0:
         return True
     calibration = section.get("calibration")
     return isinstance(calibration, dict) and calibration.get("method") == "measured"

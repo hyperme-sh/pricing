@@ -25,7 +25,6 @@ _PUBLISHED_FILES = {
     "2026-09-25.1": "2026-09-25.1.json",
     "2026-09-25.2": "2026-09-25.2.json",
     "2026-12-31.1": "2026-12-31.1.json",
-    "2026-12-31.2": "2026-12-31.2.json",
     "2026-12-31.3": "2026-12-31.3.json",
 }
 PUBLISHED_VERSIONS = tuple(_PUBLISHED_FILES)
@@ -328,7 +327,12 @@ def validate_ruleset(raw: object) -> None:
         _positive_int(market["lock_hours_max"], "market.lock_hours_max")
     if "aiuditor" in raw:
         aiuditor = _section(raw, "aiuditor")
-        for key in ("review_per_1k_cents", "review_per_hour_cents", "review_per_1k_millicents"):
+        for key in (
+            "review_per_1k_cents",
+            "review_per_hour_cents",
+            "review_per_1k_millicents",
+            "review_per_request_millicents",
+        ):
             if key not in aiuditor:
                 continue
             value = aiuditor.get(key, 0)

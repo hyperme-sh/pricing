@@ -32,6 +32,7 @@ _AIUDITOR_VISIBLE = frozenset(
     {
         "aiuditor.review_per_1k_cents",
         "aiuditor.review_per_1k_millicents",
+        "aiuditor.review_per_request_millicents",
         "aiuditor.review_per_hour_cents",
     }
 )
@@ -150,11 +151,17 @@ def public_lines(raw: dict) -> list[str]:
     if isinstance(aiuditor, dict):
         per_1k = int(aiuditor.get("review_per_1k_cents", 0) or 0)
         per_1k_milli = int(aiuditor.get("review_per_1k_millicents", 0) or 0)
+        per_request_milli = int(aiuditor.get("review_per_request_millicents", 0) or 0)
         per_hour = int(aiuditor.get("review_per_hour_cents", 0) or 0)
-        if per_1k > 0 or per_1k_milli > 0 or per_hour > 0:
+        if per_1k > 0 or per_1k_milli > 0 or per_request_milli > 0:
             lines.append(
-                "AIuditor request review cost is included in all per-token and hourly prices, "
-                "including fallback routes"
+                "AIuditor request review cost is included in per-token prices (flat per reviewed "
+                "request), including fallback routes"
+            )
+        if per_hour > 0:
+            lines.append(
+                "AIuditor request review cost is also included in hourly prices, including "
+                "fallback routes"
             )
     return lines
 

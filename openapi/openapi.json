@@ -592,7 +592,8 @@
           },
           "review_per_1k_cents": {
             "type": "integer",
-            "title": "Review Per 1K Cents"
+            "title": "Review Per 1K Cents",
+            "default": 0
           },
           "review_per_hour_cents": {
             "type": "integer",
@@ -608,6 +609,17 @@
               }
             ],
             "title": "Review Per 1K Millicents"
+          },
+          "review_per_request_millicents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Per Request Millicents"
           },
           "customer_review_cost_usd": {
             "anyOf": [
@@ -696,17 +708,6 @@
               }
             ],
             "title": "Cost Per Review Usd"
-          },
-          "review_usd_per_1k_request": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Review Usd Per 1K Request"
           },
           "request_tokens_per_body": {
             "anyOf": [
@@ -817,7 +818,6 @@
         "required": [
           "engine_version",
           "method",
-          "review_per_1k_cents",
           "review_per_hour_cents",
           "request_hash"
         ],
@@ -2209,7 +2209,7 @@
             "title": "U Batch",
             "default": "1"
           },
-          "aiuditor_review_per_1k_cents": {
+          "aiuditor_review_per_request_millicents": {
             "anyOf": [
               {
                 "type": "integer",
@@ -2219,7 +2219,7 @@
                 "type": "null"
               }
             ],
-            "title": "Aiuditor Review Per 1K Cents"
+            "title": "Aiuditor Review Per Request Millicents"
           },
           "aiuditor_review_per_hour_cents": {
             "anyOf": [
@@ -2350,47 +2350,15 @@
             "type": "string",
             "title": "U Batch"
           },
-          "aiuditor_review_per_1k_cents": {
+          "aiuditor_review_per_request_millicents": {
             "type": "integer",
-            "title": "Aiuditor Review Per 1K Cents",
+            "title": "Aiuditor Review Per Request Millicents",
             "default": 0
           },
-          "aiuditor_review_per_1k_millicents": {
+          "aiuditor_review_per_request_billed_millicents": {
             "type": "integer",
-            "title": "Aiuditor Review Per 1K Millicents",
+            "title": "Aiuditor Review Per Request Billed Millicents",
             "default": 0
-          },
-          "aiuditor_review_per_1k_billed_cents": {
-            "type": "integer",
-            "title": "Aiuditor Review Per 1K Billed Cents",
-            "default": 0
-          },
-          "aiuditor_review_per_1k_billed_millicents": {
-            "type": "integer",
-            "title": "Aiuditor Review Per 1K Billed Millicents",
-            "default": 0
-          },
-          "input_per_1k_millicents": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Input Per 1K Millicents"
-          },
-          "output_per_1k_millicents": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Output Per 1K Millicents"
           },
           "request_hash": {
             "type": "string",

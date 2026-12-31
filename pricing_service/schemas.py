@@ -127,9 +127,10 @@ class AiuditorReviewCalibrateIn(_Model):
 class AiuditorReviewCalibrateOut(_Model):
     engine_version: str
     method: str
-    review_per_1k_cents: int
+    review_per_1k_cents: int = 0
     review_per_hour_cents: int
     review_per_1k_millicents: int | None = None
+    review_per_request_millicents: int | None = None
     customer_review_cost_usd: str | None = None
     tokens_sold: str | None = None
     hours_sold: str | None = None
@@ -138,7 +139,6 @@ class AiuditorReviewCalibrateOut(_Model):
     token_review_count: str | None = None
     hourly_review_count: str | None = None
     cost_per_review_usd: str | None = None
-    review_usd_per_1k_request: str | None = None
     request_tokens_per_body: str | None = None
     review_fraction: str | None = None
     reviewer_model: str | None = None
@@ -229,7 +229,7 @@ class TokenPriceIn(_Model):
     input_tokens_per_second: str
     output_tokens_per_second: str
     u_batch: str = "1"
-    aiuditor_review_per_1k_cents: int | None = Field(default=None, ge=0)
+    aiuditor_review_per_request_millicents: int | None = Field(default=None, ge=0)
     aiuditor_review_per_hour_cents: int | None = Field(default=None, ge=0)
     reserve_includes_aiuditor_review: bool | None = Field(
         default=None,
@@ -350,12 +350,8 @@ class TokenPriceOut(_Model):
     output_per_1k_cents: int
     loaded_hour_min_cents: int = Field(description="The pool reserve. A host hour is not priced below this.")
     u_batch: str
-    aiuditor_review_per_1k_cents: int = 0
-    aiuditor_review_per_1k_millicents: int = 0
-    aiuditor_review_per_1k_billed_cents: int = 0
-    aiuditor_review_per_1k_billed_millicents: int = 0
-    input_per_1k_millicents: int | None = None
-    output_per_1k_millicents: int | None = None
+    aiuditor_review_per_request_millicents: int = 0
+    aiuditor_review_per_request_billed_millicents: int = 0
     request_hash: str
     idempotency_key: str | None = None
 

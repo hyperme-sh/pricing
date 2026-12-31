@@ -37,8 +37,7 @@ from pricing_core.orders import Order, PainState, Rung, apply_pain
 from pricing_core.ruleset import Ruleset, RulesetError, active_version, load_ruleset, with_aiuditor_from_active
 from pricing_core.aiuditor_review import (
     effective_review_cents,
-    effective_review_per_1k,
-    millicents_to_half_even_cents,
+    effective_review_per_request_millicents,
     review_components_from_ruleset,
     review_pass_through_cents,
     review_pass_through_millicents,
@@ -114,15 +113,24 @@ def _optional_review_override(raw: dict, key: str) -> int | None:
     return _as_cents(raw[key], key)
 
 
-def _review_per_1k_cost(payload: dict, rules: Ruleset) -> int:
-    cents, _milli = _review_per_1k_components(payload, rules)
-    return cents
+def _optional_review_millicents_override(raw: dict, key: str) -> int | None:
+    if key not in raw or raw[key] is None:
+        return None
+    value = raw[key]
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise EngineError(f"{key} must be a non-negative integer")
+    return value
 
 
-def _review_per_1k_components(payload: dict, rules: Ruleset) -> tuple[int, int]:
-    ruleset_per_1k, ruleset_milli, _ = review_components_from_ruleset(rules.raw)
-    override = _optional_review_override(payload, "aiuditor_review_per_1k_cents")
-    return effective_review_per_1k(override, ruleset_per_1k, ruleset_milli)
+def _review_per_request_millicents(payload: dict, rules: Ruleset) -> int:
+    _per_1k, _per_1k_milli, _hour, ruleset_request_milli = review_components_from_ruleset(rules.raw)
+    override = _optional_review_millicents_override(
+        payload, "aiuditor_review_per_request_millicents"
+    )
+    try:
+        return effective_review_per_request_millicents(override, ruleset_request_milli)
+    except ValueError as exc:
+        raise EngineError(str(exc)) from exc
 
 
 def _pool_review_billed_cents(
@@ -161,7 +169,7 @@ def _ensure_request_reserve_includes_review(
 
 
 def _pool_review_per_hour_cents(raw: dict, rules: Ruleset, pool_id: str) -> int:
-    _, _, ruleset_per_hour = review_components_from_ruleset(rules.raw)
+    _, _, ruleset_per_hour, _ = review_components_from_ruleset(rules.raw)
     override = _optional_review_override(raw, "aiuditor_review_per_hour_cents")
     try:
         return effective_review_cents(override, ruleset_per_hour)
@@ -170,7 +178,7 @@ def _pool_review_per_hour_cents(raw: dict, rules: Ruleset, pool_id: str) -> int:
 
 
 def _review_per_hour_cost(payload: dict, rules: Ruleset) -> int:
-    _, _, ruleset_per_hour = review_components_from_ruleset(rules.raw)
+    _, _, ruleset_per_hour, _ = review_components_from_ruleset(rules.raw)
     return effective_review_cents(_optional_review_override(payload, "aiuditor_review_per_hour_cents"), ruleset_per_hour)
 
 
@@ -255,7 +263,6 @@ def price_aiuditor_review_calibration(payload: dict) -> dict:
                 body = gpt_4o_mini_estimate(
                     tokens_per_review_input=input_per_i,
                     tokens_per_review_output=output_per_i,
-                    request_tokens_per_body=request_body_i,
                     review_fraction=fraction,
                 )
     except (TypeError, ValueError) as exc:
@@ -290,7 +297,7 @@ def price_tokens(payload: dict, ruleset: Ruleset | None = None) -> dict:
         raise EngineError("take must be in [0, 1)")
     base = _required_cents(payload, "base_cents")
     reserve = _required_cents(payload, "reserve_cents")
-    review_cost_per_1k, review_cost_per_1k_milli = _review_per_1k_components(payload, rules)
+    review_request_milli = _review_per_request_millicents(payload, rules)
     pct, _, _, _ = _processor(payload)
     review_hour_billed = review_pass_through_cents(
         _review_per_hour_cost(payload, rules), processor_pct=pct
@@ -311,12 +318,7 @@ def price_tokens(payload: dict, ruleset: Ruleset | None = None) -> dict:
         output_tps = _required_decimal(payload, "output_tokens_per_second")
         input_per_1k = price_per_thousand_cents(billed, input_tps, u_batch)
         output_per_1k = price_per_thousand_cents(billed, output_tps, u_batch)
-        review_billed_per_1k = review_pass_through_cents(review_cost_per_1k)
-        review_billed_per_1k_milli = review_pass_through_millicents(review_cost_per_1k_milli)
-        input_per_1k_milli = input_per_1k * 1000 + review_billed_per_1k_milli
-        output_per_1k_milli = output_per_1k * 1000
-        input_per_1k = millicents_to_half_even_cents(input_per_1k_milli)
-        output_per_1k = millicents_to_half_even_cents(output_per_1k_milli)
+        review_billed_request_milli = review_pass_through_millicents(review_request_milli)
     except (TypeError, ValueError) as exc:
         raise EngineError(str(exc)) from exc
     body: dict = {
@@ -331,12 +333,8 @@ def price_tokens(payload: dict, ruleset: Ruleset | None = None) -> dict:
         "output_per_1k_cents": output_per_1k,
         "loaded_hour_min_cents": reserve,
         "u_batch": dec_str(u_batch),
-        "aiuditor_review_per_1k_cents": review_cost_per_1k,
-        "aiuditor_review_per_1k_millicents": review_cost_per_1k_milli,
-        "aiuditor_review_per_1k_billed_cents": review_billed_per_1k,
-        "aiuditor_review_per_1k_billed_millicents": review_billed_per_1k_milli,
-        "input_per_1k_millicents": input_per_1k_milli,
-        "output_per_1k_millicents": output_per_1k_milli,
+        "aiuditor_review_per_request_millicents": review_request_milli,
+        "aiuditor_review_per_request_billed_millicents": review_billed_request_milli,
     }
     for key in ("pool_id", "class_id", "model_id"):
         if payload.get(key) not in (None, ""):

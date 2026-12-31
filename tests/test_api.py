@@ -136,7 +136,8 @@ def test_estimated_aiuditor_calibration_http_returns_design_fields(client: TestC
     assert body["content_token_cap"] == "2000"
     assert body["tokens_per_review_input"] == "2200"
     assert body["tokens_per_review_output"] == "150"
-    assert body["review_per_1k_millicents"] == 21
+    assert body["review_per_request_millicents"] == 42
+    assert body["review_per_1k_millicents"] == 0
 
 
 def test_realtime_day_ahead_and_rulesets(client: TestClient):
@@ -175,7 +176,7 @@ def test_realtime_day_ahead_and_rulesets(client: TestClient):
     listed = client.get("/v1/rulesets")
     assert listed.status_code == 200
     versions = [item["version"] for item in listed.json()["rulesets"]]
-    assert versions == ["2026-09-25.1", "2026-09-25.2", "2026-12-31.1", "2026-12-31.2", "2026-12-31.3"]
+    assert versions == ["2026-09-25.1", "2026-09-25.2", "2026-12-31.1", "2026-12-31.3"]
     assert "sha256" not in listed.json()["rulesets"][0]
     assert "source" not in listed.json()["rulesets"][0]
     assert listed.json()["default"] == "2026-09-25.2"
