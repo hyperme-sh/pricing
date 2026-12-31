@@ -282,6 +282,67 @@
         }
       }
     },
+    "/v1/aiuditor-review/calibrate": {
+      "post": {
+        "summary": "Aiuditor Review Calibrate",
+        "operationId": "aiuditor_review_calibrate_v1_aiuditor_review_calibrate_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiuditorReviewCalibrateIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiuditorReviewCalibrateOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/token-prices": {
       "post": {
         "summary": "Token Prices",
@@ -346,6 +407,218 @@
   },
   "components": {
     "schemas": {
+      "AiuditorReviewCalibrateIn": {
+        "properties": {
+          "method": {
+            "type": "string",
+            "enum": [
+              "measured",
+              "estimated"
+            ],
+            "title": "Method",
+            "default": "measured"
+          },
+          "customer_review_cost_usd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Review Cost Usd"
+          },
+          "tokens_sold": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Tokens Sold"
+          },
+          "hours_sold": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Hours Sold"
+          },
+          "model_costs": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "number"
+                      }
+                    ]
+                  },
+                  "type": "object"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Costs"
+          },
+          "reviewer_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewer Model"
+          },
+          "input_tokens_per_review": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Input Tokens Per Review",
+            "default": 2200
+          },
+          "output_tokens_per_review": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Output Tokens Per Review",
+            "default": 150
+          },
+          "inference_bodies": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inference Bodies"
+          },
+          "review_fraction": {
+            "type": "string",
+            "title": "Review Fraction",
+            "default": "1"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tokens_sold",
+          "hours_sold"
+        ],
+        "title": "AiuditorReviewCalibrateIn"
+      },
+      "AiuditorReviewCalibrateOut": {
+        "properties": {
+          "engine_version": {
+            "type": "string",
+            "title": "Engine Version"
+          },
+          "method": {
+            "type": "string",
+            "title": "Method"
+          },
+          "customer_review_cost_usd": {
+            "type": "string",
+            "title": "Customer Review Cost Usd"
+          },
+          "tokens_sold": {
+            "type": "string",
+            "title": "Tokens Sold"
+          },
+          "hours_sold": {
+            "type": "string",
+            "title": "Hours Sold"
+          },
+          "review_per_1k_cents": {
+            "type": "integer",
+            "title": "Review Per 1K Cents"
+          },
+          "review_per_hour_cents": {
+            "type": "integer",
+            "title": "Review Per Hour Cents"
+          },
+          "cost_per_review_usd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Per Review Usd"
+          },
+          "reviewed_bodies": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed Bodies"
+          },
+          "review_fraction": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Fraction"
+          },
+          "reviewer_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewer Model"
+          },
+          "request_hash": {
+            "type": "string",
+            "title": "Request Hash"
+          },
+          "idempotency_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idempotency Key"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "engine_version",
+          "method",
+          "customer_review_cost_usd",
+          "tokens_sold",
+          "hours_sold",
+          "review_per_1k_cents",
+          "review_per_hour_cents",
+          "request_hash"
+        ],
+        "title": "AiuditorReviewCalibrateOut"
+      },
       "BoostIn": {
         "properties": {
           "applied": {
@@ -518,6 +791,18 @@
             ],
             "title": "Ruleset Version"
           },
+          "aiuditor_review_per_hour_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aiuditor Review Per Hour Cents"
+          },
           "loaded_kw": {
             "type": "string",
             "title": "Loaded Kw"
@@ -639,6 +924,16 @@
           "reserve_cents": {
             "type": "integer",
             "title": "Reserve Cents"
+          },
+          "aiuditor_review_per_hour_cents": {
+            "type": "integer",
+            "title": "Aiuditor Review Per Hour Cents",
+            "default": 0
+          },
+          "aiuditor_review_per_hour_billed_cents": {
+            "type": "integer",
+            "title": "Aiuditor Review Per Hour Billed Cents",
+            "default": 0
           },
           "floor_usd": {
             "type": "string",
@@ -1038,6 +1333,18 @@
                 "type": "null"
               }
             ]
+          },
+          "aiuditor_review_per_hour_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aiuditor Review Per Hour Cents"
           }
         },
         "additionalProperties": false,
@@ -1672,6 +1979,18 @@
             "type": "string",
             "title": "U Batch",
             "default": "1"
+          },
+          "aiuditor_review_per_1k_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aiuditor Review Per 1K Cents"
           }
         },
         "additionalProperties": false,
@@ -1766,6 +2085,16 @@
           "u_batch": {
             "type": "string",
             "title": "U Batch"
+          },
+          "aiuditor_review_per_1k_cents": {
+            "type": "integer",
+            "title": "Aiuditor Review Per 1K Cents",
+            "default": 0
+          },
+          "aiuditor_review_per_1k_billed_cents": {
+            "type": "integer",
+            "title": "Aiuditor Review Per 1K Billed Cents",
+            "default": 0
           },
           "request_hash": {
             "type": "string",

@@ -28,6 +28,12 @@ ENVELOPE_CUSTOMER_VISIBLE = {
 
 # Every machine parameter is classified. A new knob must be added here
 # before a ruleset that contains it will load.
+_AIUDITOR_VISIBLE = frozenset(
+    {
+        "aiuditor.review_per_1k_cents",
+        "aiuditor.review_per_hour_cents",
+    }
+)
 _ALWAYS_VISIBLE = frozenset(
     {
         "floor.depreciation_years",
@@ -48,7 +54,7 @@ _ALWAYS_VISIBLE = frozenset(
         "market.day_ahead_upgrade",
         "market.lock_hours_max",
     }
-)
+) | _AIUDITOR_VISIBLE
 # Shown only while the conditional schedule is the rule customers are under.
 _CONDITIONAL_VISIBLE = frozenset(
     {
@@ -67,6 +73,7 @@ _INTERNAL = frozenset(
         "market.max_passes",
         "market.pain_hysteresis",
         "market.smoothing_alpha",
+        "aiuditor.calibration",
     }
 )
 
@@ -138,6 +145,14 @@ def public_lines(raw: dict) -> list[str]:
         lines.append(
             f"A real-time fill locks its price for up to {int(market['lock_hours_max'])} hours"
         )
+    aiuditor = raw.get("aiuditor")
+    if isinstance(aiuditor, dict):
+        per_1k = int(aiuditor.get("review_per_1k_cents", 0) or 0)
+        per_hour = int(aiuditor.get("review_per_hour_cents", 0) or 0)
+        if per_1k > 0 or per_hour > 0:
+            lines.append(
+                "AIuditor request review cost is included in certified per-token and hourly prices"
+            )
     return lines
 
 
@@ -146,6 +161,17 @@ def parameter_rows(raw: dict) -> list[dict]:
     for section in ("floor", "boost", "controller", "market"):
         for key, value in raw[section].items():
             path = f"{section}.{key}"
+            rows.append(
+                {
+                    "path": path,
+                    "value": value,
+                    "customer_visible": customer_visible(path, raw),
+                }
+            )
+    aiuditor = raw.get("aiuditor")
+    if isinstance(aiuditor, dict):
+        for key, value in aiuditor.items():
+            path = f"aiuditor.{key}"
             rows.append(
                 {
                     "path": path,

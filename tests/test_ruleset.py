@@ -68,6 +68,16 @@ def test_schema_rejects_a_baked_in_take_and_a_missing_knob():
         validate_ruleset(missing)
 
 
+def test_aiuditor_ruleset_is_a_new_file_with_zero_components_until_calibration():
+    path = ruleset_dir() / "2026-12-31.1.json"
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    sidecar = (path.parent / f"{path.name}.sha256").read_text(encoding="utf-8").strip()
+    assert sidecar == digest
+    loaded = load_ruleset("2026-12-31.1")
+    assert loaded.raw["aiuditor"]["review_per_1k_cents"] == 0
+    assert loaded.raw["aiuditor"]["calibration"]["tokens_per_review_input"] == 2200
+
+
 def test_lock_ruleset_is_a_new_file_and_does_not_edit_the_first():
     first = ruleset_dir() / "2026-09-25.1.json"
     assert hashlib.sha256(first.read_bytes()).hexdigest() == PINNED_SHA256

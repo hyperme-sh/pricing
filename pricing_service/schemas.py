@@ -59,6 +59,50 @@ class SupplyTierIn(_Model):
     hours: str
 
 
+class AiuditorReviewCalibrateIn(_Model):
+    method: Literal["measured", "estimated"] = "measured"
+    customer_review_cost_usd: str | None = None
+    tokens_sold: int = Field(ge=0)
+    hours_sold: int = Field(ge=0)
+    model_costs: dict[str, dict[str, str | int | float]] | None = None
+    reviewer_model: str | None = None
+    input_tokens_per_review: int = Field(default=2200, ge=0)
+    output_tokens_per_review: int = Field(default=150, ge=0)
+    inference_bodies: int | None = Field(default=None, ge=0)
+    review_fraction: str = "1"
+
+    @model_validator(mode="after")
+    def calibration_inputs(self) -> "AiuditorReviewCalibrateIn":
+        if self.tokens_sold == 0 and self.hours_sold == 0:
+            raise ValueError("tokens_sold or hours_sold must be positive")
+        if self.method == "measured" and self.customer_review_cost_usd is None:
+            raise ValueError("customer_review_cost_usd is required when method is measured")
+        if self.method == "estimated":
+            if self.model_costs is None:
+                raise ValueError("model_costs is required when method is estimated")
+            if not self.reviewer_model:
+                raise ValueError("reviewer_model is required when method is estimated")
+            if self.inference_bodies is None:
+                raise ValueError("inference_bodies is required when method is estimated")
+        return self
+
+
+class AiuditorReviewCalibrateOut(_Model):
+    engine_version: str
+    method: str
+    customer_review_cost_usd: str
+    tokens_sold: str
+    hours_sold: str
+    review_per_1k_cents: int
+    review_per_hour_cents: int
+    cost_per_review_usd: str | None = None
+    reviewed_bodies: str | None = None
+    review_fraction: str | None = None
+    reviewer_model: str | None = None
+    request_hash: str
+    idempotency_key: str | None = None
+
+
 class PoolIn(_Model):
     pool_id: str
     class_id: str
@@ -79,6 +123,7 @@ class PoolIn(_Model):
     expected_hours_per_txn: str | None = None
     ema_cents: int | None = Field(default=None, ge=0)
     boost: BoostIn | None = None
+    aiuditor_review_per_hour_cents: int | None = Field(default=None, ge=0)
 
     @model_validator(mode="after")
     def one_supply_form(self) -> "PoolIn":
@@ -106,6 +151,7 @@ class RoundIn(_Model):
 
 class FloorIn(_Model):
     ruleset_version: str | None = None
+    aiuditor_review_per_hour_cents: int | None = Field(default=None, ge=0)
     loaded_kw: str
     tariff_per_kwh: str
     overhead: str
@@ -131,6 +177,7 @@ class TokenPriceIn(_Model):
     input_tokens_per_second: str
     output_tokens_per_second: str
     u_batch: str = "1"
+    aiuditor_review_per_1k_cents: int | None = Field(default=None, ge=0)
 
 
 class FillOut(_Model):
@@ -206,6 +253,8 @@ class FloorOut(_Model):
     ruleset_version: str
     floor_cents: int
     reserve_cents: int
+    aiuditor_review_per_hour_cents: int = 0
+    aiuditor_review_per_hour_billed_cents: int = 0
     floor_usd: str
     reserve_usd: str
     u_used: str
@@ -232,6 +281,8 @@ class TokenPriceOut(_Model):
     output_per_1k_cents: int
     loaded_hour_min_cents: int = Field(description="The pool reserve. A host hour is not priced below this.")
     u_batch: str
+    aiuditor_review_per_1k_cents: int = 0
+    aiuditor_review_per_1k_billed_cents: int = 0
     request_hash: str
     idempotency_key: str | None = None
 

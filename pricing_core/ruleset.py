@@ -23,6 +23,7 @@ from pricing_core.transparency import choose_active, customer_visible, known_par
 _PUBLISHED_FILES = {
     "2026-09-25.1": "2026-09-25.1.json",
     "2026-09-25.2": "2026-09-25.2.json",
+    "2026-12-31.1": "2026-12-31.1.json",
 }
 PUBLISHED_VERSIONS = tuple(_PUBLISHED_FILES)
 
@@ -282,6 +283,23 @@ def validate_ruleset(raw: object) -> None:
         raise RulesetError("market.day_ahead_upgrade must be a boolean")
     if "lock_hours_max" in market:
         _positive_int(market["lock_hours_max"], "market.lock_hours_max")
+    if "aiuditor" in raw:
+        aiuditor = _section(raw, "aiuditor")
+        for key in ("review_per_1k_cents", "review_per_hour_cents"):
+            value = aiuditor.get(key, 0)
+            if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                raise RulesetError(f"aiuditor.{key} must be a non-negative integer")
+        calibration = aiuditor.get("calibration")
+        if calibration is not None:
+            if not isinstance(calibration, dict):
+                raise RulesetError("aiuditor.calibration must be an object")
+            for key in ("tokens_per_review_input", "tokens_per_review_output"):
+                if key in calibration:
+                    _positive_int(calibration[key], f"aiuditor.calibration.{key}")
+            if "review_fraction" in calibration:
+                fraction = parse_decimal(calibration["review_fraction"])
+                if not (Decimal(0) <= fraction <= 1):
+                    raise RulesetError("aiuditor.calibration.review_fraction must be in [0, 1]")
     _check_transparency(raw)
 
 
@@ -323,6 +341,13 @@ def _check_transparency(raw: dict) -> None:
     for section in ("floor", "boost", "controller", "market"):
         for key in raw[section]:
             path = f"{section}.{key}"
+            if path not in known_parameter_paths():
+                raise RulesetError(f"unclassified parameter {path}")
+            customer_visible(path, raw)
+    aiuditor = raw.get("aiuditor")
+    if isinstance(aiuditor, dict):
+        for key in aiuditor:
+            path = f"aiuditor.{key}"
             if path not in known_parameter_paths():
                 raise RulesetError(f"unclassified parameter {path}")
             customer_visible(path, raw)
