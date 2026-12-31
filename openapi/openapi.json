@@ -573,7 +573,7 @@
           "review_fraction": {
             "type": "string",
             "title": "Review Fraction",
-            "description": "Fraction of requests that trigger a model review, for aggregate volume projections only; does not scale review_per_request_millicents.",
+            "description": "Fraction of requests that trigger a model review, for aggregate volume projections only; does not scale review_per_request_millicents. At most 6 decimal places; exponent not below 10^-6.",
             "default": "1"
           }
         },

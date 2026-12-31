@@ -239,6 +239,23 @@ def calibrate_from_measured(
     return body
 
 
+REVIEW_FRACTION_MIN_EXPONENT = -6
+
+
+def parse_review_fraction(value: Decimal | str) -> Decimal:
+    """Parse a bounded [0, 1] review_fraction for estimated calibration echo."""
+    fraction = parse_decimal(value)
+    if not fraction.is_finite():
+        raise ValueError("review_fraction must be a finite decimal")
+    if not (Decimal(0) <= fraction <= 1):
+        raise ValueError("review_fraction must be in [0, 1]")
+    if fraction != 0 and fraction.as_tuple().exponent < REVIEW_FRACTION_MIN_EXPONENT:
+        raise ValueError(
+            "review_fraction must have at most 6 decimal places and must not use an exponent below 10^-6"
+        )
+    return fraction
+
+
 def usd_to_millicents(usd: Decimal) -> int:
     """Thousandths of a cent for a USD amount (half-even)."""
     if usd < 0:
@@ -268,9 +285,7 @@ def estimate_calibration(
     ``review_fraction`` is echoed for aggregate volume projections only; the
     published unit rate is the full cost of one model review.
     """
-    fraction = parse_decimal(review_fraction)
-    if not (Decimal(0) <= fraction <= 1):
-        raise ValueError("review_fraction must be in [0, 1]")
+    fraction = parse_review_fraction(review_fraction)
     per_review = cost_per_review_usd(
         model_costs=model_costs,
         reviewer_model=reviewer_model,

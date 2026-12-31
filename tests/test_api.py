@@ -124,6 +124,15 @@ def test_floors_require_take_and_ceil_the_jetson_row(client: TestClient):
     assert body["reserve_cents"] >= body["floor_cents"]
 
 
+def test_estimated_aiuditor_calibration_http_rejects_extreme_review_fraction(client: TestClient):
+    response = client.post(
+        "/v1/aiuditor-review/calibrate",
+        json={"method": "estimated", "review_fraction": "1e-20"},
+        headers=_auth(),
+    )
+    assert response.status_code == 422
+
+
 def test_measured_aiuditor_calibration_http_zero_sold(client: TestClient):
     response = client.post(
         "/v1/aiuditor-review/calibrate",

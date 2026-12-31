@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 _AIUDITOR_REVIEW_PER_REQUEST_MILLICENTS_DESC = (
     "Unit price in thousandths of a cent for one model-reviewed request at cost (not grossed up "
@@ -122,9 +122,17 @@ class AiuditorReviewCalibrateIn(_Model):
         default="1",
         description=(
             "Fraction of requests that trigger a model review, for aggregate volume projections only; "
-            "does not scale review_per_request_millicents."
+            "does not scale review_per_request_millicents. At most 6 decimal places; exponent not below 10^-6."
         ),
     )
+
+    @field_validator("review_fraction")
+    @classmethod
+    def bound_review_fraction(cls, value: str) -> str:
+        from pricing_core.aiuditor_review import parse_review_fraction
+
+        parse_review_fraction(value)
+        return value
 
     @model_validator(mode="after")
     def calibration_inputs(self) -> "AiuditorReviewCalibrateIn":

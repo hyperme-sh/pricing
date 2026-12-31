@@ -13,6 +13,7 @@ from pricing_core.aiuditor_review import (
     cost_per_review_usd,
     effective_review_cents,
     estimate_calibration,
+    parse_review_fraction,
     gross_up_component_cents,
     review_pass_through_cents,
     model_costs_from_object,
@@ -115,6 +116,15 @@ def test_estimate_honors_complete_flat_usd():
     )
     assert out["review_per_request_millicents"] == 42
     assert out["cost_per_review_usd"] == "0.00042"
+
+
+def test_parse_review_fraction_rejects_extreme_exponent():
+    with pytest.raises(ValueError, match="exponent below"):
+        parse_review_fraction("1e-20")
+    with pytest.raises(ValueError, match="exponent below"):
+        price_aiuditor_review_calibration(
+            {"method": "estimated", "review_fraction": "1e-20"}
+        )
 
 
 def test_estimate_review_fraction_does_not_scale_per_request_rate():
