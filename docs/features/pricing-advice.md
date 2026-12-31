@@ -9,3 +9,5 @@ PricingAnalysis retains a direction or unavailability in memory for that
 operation. A new process reusing the UUID receives metadata only and reports
 null. The command never edits prices, published rulesets or quotes. Existing
 HTTP routes never call the advice client.
+
+PRICING_AI_SERVICE_URL must use HTTPS.

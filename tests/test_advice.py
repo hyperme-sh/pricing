@@ -33,3 +33,13 @@ def test_background_analysis(monkeypatch, case):
         assert (method, path) == ("POST", "/internal/v1/decisions")
         assert headers["Authorization"] == "Bearer fixture" and headers["X-Tenant-ID"] == str(tenant)
         assert json.loads(body)["decision_class"] == "decision.pricing_advice"
+
+
+def test_no_cleartext_bearer(monkeypatch):
+    monkeypatch.setenv("PRICING_AI_SERVICE_URL", "http://remote.invalid")
+    monkeypatch.setenv("PRICING_AI_SERVICE_TOKEN", "fixture")
+    with patch("pricing_service.advice.http.client.HTTPConnection") as plain, \
+            patch("pricing_service.advice.http.client.HTTPSConnection") as tls:
+        assert PricingAnalysis(uuid4(), uuid4(), "a", 1, 2).direction() is None
+        plain.assert_not_called()
+        tls.assert_not_called()

@@ -32,10 +32,9 @@ class PricingAnalysis:
     def _fetch(self):
         origin = urlsplit(os.getenv("PRICING_AI_SERVICE_URL", ""))
         token = os.getenv("PRICING_AI_SERVICE_TOKEN")
-        if not token or not origin.hostname or origin.scheme not in ("http", "https"):
+        if not token or not origin.hostname or origin.scheme != "https" or origin.username is not None:
             return None
-        transport = http.client.HTTPSConnection if origin.scheme == "https" else http.client.HTTPConnection
-        conn = transport(origin.hostname, origin.port, timeout=5)
+        conn = http.client.HTTPSConnection(origin.hostname, origin.port, timeout=5)
         body = {
             "request_id": self._request,
             "subject": {"tenant_id": self._tenant},
