@@ -26,12 +26,17 @@ receives the full cost. If the split assigns positive cost to a sales type but
 that type's sold quantity is zero, calibration rejects the input instead of
 silently dropping the cost.
 
-Estimated planning expresses review cost per 1,000 **request** tokens (the
-reviewed body), not per sold token across arbitrary volumes:
+Estimated planning uses the design reviewer budget as fixed ``tokens_per_review_input``
+(about 200 system + up to 2,000 content) plus ``tokens_per_review_output``, not
+adding content again on top of that input total.
 
-``review_input = tokens_per_review_input + min(request_tokens, content_cap)``
-``per_review_usd = input_rate×review_input + output_rate×output`` (Plane attempt cost shape)
-``usd_per_1k_request = per_review_usd / request_tokens × 1000``
+``per_review_usd = input_rate×tokens_per_review_input + output_rate×tokens_per_review_output``
+``usd_per_1k_request = per_review_usd / request_tokens_per_body × 1000`` (sized at the content cap)
+
+Token quotes add the published review rate to **input** per-1k only (reviews scan the request).
+``review_per_1k_millicents`` is a linear per-1k input rate without a per-request content cap;
+billing that rate against very large requests can exceed one review's cost until a per-request
+quote shape exists.
 
 Rulesets may publish sub-cent precision as ``review_per_1k_millicents`` (thousandths
 of a cent per 1,000 request tokens). Integer ``review_per_1k_cents`` is half-even
@@ -53,7 +58,10 @@ GPT_4O_MINI_LIST_RATES = {
     "output_per_million": Decimal("0.60"),
     "complete_flat_usd": Decimal(0),
 }
-GPT_4O_MINI_PRICE_SOURCE = "https://openai.com/api/pricing/ (retrieved 2025-12-31)"
+GPT_4O_MINI_PRICE_SOURCE = (
+    "https://developers.openai.com/api/docs/models/gpt-4o-mini "
+    "($0.15/1M input, $0.60/1M output; model marked deprecated; retrieved 2026-12-30)"
+)
 
 
 def _quantize_cost_usd(value: Decimal) -> Decimal:
@@ -135,6 +143,10 @@ def _split_measured_cost(
             )
         if cost_token_usd < 0 or cost_hour_usd < 0:
             raise ValueError("per-sales-type review cost must be >= 0")
+        if cost == 0 and (cost_token_usd > 0 or cost_hour_usd > 0):
+            raise ValueError(
+                "customer_review_cost_usd is zero but per-sales-type review costs are non-zero"
+            )
         total_typed = _quantize_cost_usd(cost_token_usd + cost_hour_usd)
         if total_typed != _quantize_cost_usd(cost) and cost > 0:
             raise ValueError("per-sales-type review costs must sum to customer_review_cost_usd")
@@ -240,17 +252,18 @@ def review_usd_per_1k_request_tokens(
         raise ValueError("request_tokens_per_body must be positive")
     if tokens_per_review_input < 0 or tokens_per_review_output < 0:
         raise ValueError("review token counts must be non-negative")
-    body = min(request_tokens_per_body, content_token_cap)
-    review_input = tokens_per_review_input + body
     per_review = cost_per_review_usd(
         model_costs=model_costs,
         reviewer_model=reviewer_model,
-        input_tokens=review_input,
+        input_tokens=tokens_per_review_input,
         output_tokens=tokens_per_review_output,
         use_complete_flat=False,
     )
+    sizing_tokens = min(request_tokens_per_body, content_token_cap)
+    if sizing_tokens <= 0:
+        raise ValueError("request_tokens_per_body must be positive")
     dollars_per_body = per_review * fraction
-    return _quantize_cost_usd(dollars_per_body / Decimal(request_tokens_per_body) * Decimal(1000))
+    return _quantize_cost_usd(dollars_per_body / Decimal(sizing_tokens) * Decimal(1000))
 
 
 def dollars_per_1k_to_millicents(usd_per_1k: Decimal) -> int:
@@ -288,12 +301,10 @@ def estimate_calibration(
         review_fraction=review_fraction,
     )
     millicents = dollars_per_1k_to_millicents(usd_per_1k)
-    body_tokens = min(request_tokens_per_body, content_token_cap)
-    review_input = tokens_per_review_input + body_tokens
     per_review = cost_per_review_usd(
         model_costs=model_costs,
         reviewer_model=reviewer_model,
-        input_tokens=review_input,
+        input_tokens=tokens_per_review_input,
         output_tokens=tokens_per_review_output,
         use_complete_flat=False,
     )

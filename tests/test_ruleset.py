@@ -79,17 +79,18 @@ def test_aiuditor_ruleset_is_a_new_file_with_zero_components_until_calibration()
 
 
 def test_aiuditor_ruleset_publishes_gpt_4o_mini_estimate():
-    path = ruleset_dir() / "2026-12-31.2.json"
+    path = ruleset_dir() / "2026-12-31.3.json"
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
     sidecar = (path.parent / f"{path.name}.sha256").read_text(encoding="utf-8").strip()
     assert sidecar == digest
-    loaded = load_ruleset("2026-12-31.2")
+    loaded = load_ruleset("2026-12-31.3")
     aiuditor = loaded.raw["aiuditor"]
     assert aiuditor["review_per_1k_cents"] == 0
-    assert aiuditor["review_per_1k_millicents"] == 36
+    assert aiuditor["review_per_1k_millicents"] == 21
     assert aiuditor["review_per_hour_cents"] == 0
     assert aiuditor["calibration"]["method"] == "estimated"
     assert aiuditor["calibration"]["reviewer_model"] == "gpt-4o-mini"
+    assert aiuditor["calibration"]["cost_per_review_usd"] == "0.00042"
     assert any("AIuditor" in line for line in loaded.raw["public"]["lines"])
 
 

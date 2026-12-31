@@ -124,6 +124,21 @@ def test_floors_require_take_and_ceil_the_jetson_row(client: TestClient):
     assert body["reserve_cents"] >= body["floor_cents"]
 
 
+def test_estimated_aiuditor_calibration_http_returns_design_fields(client: TestClient):
+    response = client.post(
+        "/v1/aiuditor-review/calibrate",
+        json={"method": "estimated"},
+        headers=_auth(),
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["method"] == "estimated"
+    assert body["content_token_cap"] == "2000"
+    assert body["tokens_per_review_input"] == "2200"
+    assert body["tokens_per_review_output"] == "150"
+    assert body["review_per_1k_millicents"] == 21
+
+
 def test_realtime_day_ahead_and_rulesets(client: TestClient):
     realtime = client.post("/v1/rounds/realtime", json=_round(day_ahead=False), headers=_auth())
     assert realtime.status_code == 200, realtime.text
@@ -160,7 +175,7 @@ def test_realtime_day_ahead_and_rulesets(client: TestClient):
     listed = client.get("/v1/rulesets")
     assert listed.status_code == 200
     versions = [item["version"] for item in listed.json()["rulesets"]]
-    assert versions == ["2026-09-25.1", "2026-09-25.2", "2026-12-31.1", "2026-12-31.2"]
+    assert versions == ["2026-09-25.1", "2026-09-25.2", "2026-12-31.1", "2026-12-31.2", "2026-12-31.3"]
     assert "sha256" not in listed.json()["rulesets"][0]
     assert "source" not in listed.json()["rulesets"][0]
     assert listed.json()["default"] == "2026-09-25.2"

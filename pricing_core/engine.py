@@ -314,7 +314,7 @@ def price_tokens(payload: dict, ruleset: Ruleset | None = None) -> dict:
         review_billed_per_1k = review_pass_through_cents(review_cost_per_1k)
         review_billed_per_1k_milli = review_pass_through_millicents(review_cost_per_1k_milli)
         input_per_1k_milli = input_per_1k * 1000 + review_billed_per_1k_milli
-        output_per_1k_milli = output_per_1k * 1000 + review_billed_per_1k_milli
+        output_per_1k_milli = output_per_1k * 1000
         input_per_1k = millicents_to_half_even_cents(input_per_1k_milli)
         output_per_1k = millicents_to_half_even_cents(output_per_1k_milli)
     except (TypeError, ValueError) as exc:

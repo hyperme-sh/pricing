@@ -74,9 +74,14 @@ class AiuditorReviewCalibrateIn(_Model):
         ge=0,
         description="Plane aiuditor.review attempts attributed to hourly sales.",
     )
-    tokens_sold: int = Field(ge=0)
-    hours_sold: str = Field(
-        description="Hours sold in the calibration window. Fractional values are allowed.",
+    tokens_sold: int | None = Field(
+        default=None,
+        ge=0,
+        description="Required for measured calibration; optional for estimated.",
+    )
+    hours_sold: str | None = Field(
+        default=None,
+        description="Hours sold in the calibration window. Required for measured; optional for estimated.",
     )
     model_costs: dict[str, dict[str, str | int | float]] | None = None
     reviewer_model: str | None = None
@@ -94,10 +99,16 @@ class AiuditorReviewCalibrateIn(_Model):
     def calibration_inputs(self) -> "AiuditorReviewCalibrateIn":
         from pricing_core.money import parse_decimal
 
-        hours = parse_decimal(self.hours_sold)
+        if self.method == "measured":
+            if self.hours_sold is None:
+                raise ValueError("hours_sold is required for measured calibration")
+            if self.tokens_sold is None:
+                raise ValueError("tokens_sold is required for measured calibration")
+        hours = parse_decimal(self.hours_sold if self.hours_sold is not None else "0")
         if hours < 0:
             raise ValueError("hours_sold must be >= 0")
-        if self.method == "measured" and self.tokens_sold == 0 and hours <= 0:
+        tokens = 0 if self.tokens_sold is None else self.tokens_sold
+        if self.method == "measured" and tokens == 0 and hours <= 0:
             raise ValueError("tokens_sold or hours_sold must be positive for measured calibration")
         if self.method == "measured" and self.customer_review_cost_usd is None:
             raise ValueError("customer_review_cost_usd is required when method is measured")
@@ -133,6 +144,9 @@ class AiuditorReviewCalibrateOut(_Model):
     reviewer_model: str | None = None
     model_cost_source: str | None = None
     hourly_calibration: str | None = None
+    content_token_cap: str | None = None
+    tokens_per_review_input: str | None = None
+    tokens_per_review_output: str | None = None
     request_hash: str
     idempotency_key: str | None = None
 

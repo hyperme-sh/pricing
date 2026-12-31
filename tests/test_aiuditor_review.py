@@ -78,11 +78,11 @@ def test_estimate_uses_per_review_formula_not_invented_volumes():
     per = cost_per_review_usd(
         model_costs=costs,
         reviewer_model="review-model",
-        input_tokens=4200,
+        input_tokens=2200,
         output_tokens=150,
         use_complete_flat=False,
     )
-    assert per == Decimal("0.00072")
+    assert per == Decimal("0.00042")
     out = estimate_calibration(
         model_costs=costs,
         reviewer_model="review-model",
@@ -92,7 +92,7 @@ def test_estimate_uses_per_review_formula_not_invented_volumes():
         review_fraction="1",
     )
     assert out["method"] == "estimated"
-    assert out["review_per_1k_millicents"] == 36
+    assert out["review_per_1k_millicents"] == 21
     assert out["review_per_1k_cents"] == 0
     assert out["review_per_hour_cents"] == 0
 
@@ -131,7 +131,7 @@ def test_token_prices_add_review_at_cost_not_take():
     assert base["aiuditor_review_per_1k_cents"] == 10
     assert base["aiuditor_review_per_1k_billed_cents"] == 10
     assert base["input_per_1k_cents"] == plain["input_per_1k_cents"] + 10
-    assert base["output_per_1k_cents"] == plain["output_per_1k_cents"] + 10
+    assert base["output_per_1k_cents"] == plain["output_per_1k_cents"]
 
 
 def test_token_inference_excludes_billed_hourly_review_when_reserve_is_marked_inclusive():
@@ -256,7 +256,7 @@ def test_pinned_ruleset_upgrades_aiuditor_section_after_effective():
 def test_pinned_zero_aiuditor_ruleset_upgrades_to_active_estimate():
     pinned = load_ruleset("2026-12-31.1")
     after = with_aiuditor_from_active(pinned, datetime(2027, 6, 1, tzinfo=timezone.utc))
-    assert after.raw["aiuditor"]["review_per_1k_millicents"] == 36
+    assert after.raw["aiuditor"]["review_per_1k_millicents"] == 21
 
 
 def test_round_applies_review_to_legacy_request_reserve():
@@ -333,6 +333,17 @@ def test_round_does_not_add_review_to_inclusive_request_reserve():
         }
     )
     assert round_body["pools"][0]["reserve_cents"] == floor["reserve_cents"]
+
+
+def test_calibrate_rejects_nonzero_per_type_costs_when_total_is_zero():
+    with pytest.raises(ValueError, match="customer_review_cost_usd is zero"):
+        calibrate_from_measured(
+            customer_review_cost_usd=Decimal(0),
+            tokens_sold=100,
+            hours_sold=Decimal("1"),
+            customer_review_cost_token_usd=Decimal("1"),
+            customer_review_cost_hour_usd=Decimal(0),
+        )
 
 
 def test_calibrate_rejects_positive_token_cost_with_zero_tokens_sold():

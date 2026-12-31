@@ -478,14 +478,29 @@
             "description": "Plane aiuditor.review attempts attributed to hourly sales."
           },
           "tokens_sold": {
-            "type": "integer",
-            "minimum": 0.0,
-            "title": "Tokens Sold"
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tokens Sold",
+            "description": "Required for measured calibration; optional for estimated."
           },
           "hours_sold": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Hours Sold",
-            "description": "Hours sold in the calibration window. Fractional values are allowed."
+            "description": "Hours sold in the calibration window. Required for measured; optional for estimated."
           },
           "model_costs": {
             "anyOf": [
@@ -563,10 +578,6 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "tokens_sold",
-          "hours_sold"
-        ],
         "title": "AiuditorReviewCalibrateIn"
       },
       "AiuditorReviewCalibrateOut": {
@@ -751,6 +762,39 @@
               }
             ],
             "title": "Hourly Calibration"
+          },
+          "content_token_cap": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Token Cap"
+          },
+          "tokens_per_review_input": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tokens Per Review Input"
+          },
+          "tokens_per_review_output": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tokens Per Review Output"
           },
           "request_hash": {
             "type": "string",
