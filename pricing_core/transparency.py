@@ -153,15 +153,21 @@ def public_lines(raw: dict) -> list[str]:
         per_1k_milli = int(aiuditor.get("review_per_1k_millicents", 0) or 0)
         per_request_milli = int(aiuditor.get("review_per_request_millicents", 0) or 0)
         per_hour = int(aiuditor.get("review_per_hour_cents", 0) or 0)
-        if per_1k > 0 or per_1k_milli > 0 or per_request_milli > 0:
+        if per_request_milli > 0:
             lines.append(
-                "AIuditor request review cost is included in per-token prices (flat per reviewed "
-                "request), including fallback routes"
+                "A separate flat charge per model-reviewed request applies when a model review "
+                "runs (not rules-only, deterministic_only, cached, or replayed), including "
+                "fallback routes"
+            )
+        elif per_1k > 0 or per_1k_milli > 0:
+            lines.append(
+                "A separate AIuditor review component applies on token sales, including fallback "
+                "routes"
             )
         if per_hour > 0:
             lines.append(
-                "AIuditor request review cost is also included in hourly prices, including "
-                "fallback routes"
+                "AIuditor request review cost is included in hourly prices, including fallback "
+                "routes"
             )
     return lines
 

@@ -619,7 +619,8 @@
                 "type": "null"
               }
             ],
-            "title": "Review Per Request Millicents"
+            "title": "Review Per Request Millicents",
+            "description": "Unit price in thousandths of a cent for one model-reviewed request at cost (not grossed up by take). Applies only when a model review actually runs\u2014not for rules-only, deterministic_only, cached, or replayed outcomes. Pricing returns this rate; the billing consumer adds it once per model-reviewed request."
           },
           "customer_review_cost_usd": {
             "anyOf": [
@@ -2219,7 +2220,8 @@
                 "type": "null"
               }
             ],
-            "title": "Aiuditor Review Per Request Millicents"
+            "title": "Aiuditor Review Per Request Millicents",
+            "description": "Unit price in thousandths of a cent for one model-reviewed request at cost (not grossed up by take). Applies only when a model review actually runs\u2014not for rules-only, deterministic_only, cached, or replayed outcomes. Pricing returns this rate; the billing consumer adds it once per model-reviewed request."
           },
           "aiuditor_review_per_hour_cents": {
             "anyOf": [
@@ -2353,11 +2355,13 @@
           "aiuditor_review_per_request_millicents": {
             "type": "integer",
             "title": "Aiuditor Review Per Request Millicents",
+            "description": "Unit price in thousandths of a cent for one model-reviewed request at cost (not grossed up by take). Applies only when a model review actually runs\u2014not for rules-only, deterministic_only, cached, or replayed outcomes. Pricing returns this rate; the billing consumer adds it once per model-reviewed request.",
             "default": 0
           },
           "aiuditor_review_per_request_billed_millicents": {
             "type": "integer",
             "title": "Aiuditor Review Per Request Billed Millicents",
+            "description": "Billed unit price in thousandths of a cent per model-reviewed request (pass-through at cost; processor fees when configured). Same applicability as aiuditor_review_per_request_millicents: model review only; billing consumer adds once per qualifying request.",
             "default": 0
           },
           "request_hash": {

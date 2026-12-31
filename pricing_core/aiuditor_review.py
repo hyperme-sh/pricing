@@ -20,17 +20,19 @@ Plane ``plane_ai_review_usage`` aggregate (``token_review_count``,
     cost_token = customer_review_cost_usd × w_token / (w_token + w_hour)
     cost_hour  = customer_review_cost_usd × w_hour / (w_token + w_hour)
 
-Per-1k and per-hour cent components ceil from ``cost_token / tokens_sold``
-and ``cost_hour / hours_sold`` respectively. A single non-zero sales type
-receives the full cost. If the split assigns positive cost to a sales type but
-that type's sold quantity is zero, calibration rejects the input instead of
-silently dropping the cost.
+Token-path measured calibration emits ``review_per_request_millicents`` as
+half-even millicents of ``cost_token / token_review_count``. Per-hour cent
+components ceil from ``cost_hour / hours_sold``. A single non-zero sales type
+receives the full cost.
 
-Published token quotes pass review at **cost** as a flat
-``review_per_request_millicents`` charge per reviewed request (one model
-review per request body). Hourly reserves may carry a separate
-``review_per_hour_cents`` component when calibrated; until then hourly review
-is zero.
+The flat charge applies only when a **model** review actually runs—not for
+rules-only, ``deterministic_only``, cached, or replayed outcomes. Pricing
+returns the unit millicent rate; the billing consumer adds it once per
+model-reviewed request.
+
+Published token quotes expose that rate at **cost** (not grossed up by take).
+Hourly reserves may carry a separate ``review_per_hour_cents`` component when
+calibrated; until then hourly review is zero.
 
 Rulesets may still carry deprecated ``review_per_1k_*`` fields (always zero
 for new publications). Use ``review_per_request_millicents`` (thousandths of
@@ -180,7 +182,7 @@ def calibrate_from_measured(
     customer_review_cost_token_usd: Decimal | str | None = None,
     customer_review_cost_hour_usd: Decimal | str | None = None,
 ) -> dict[str, int | str]:
-    """Turn measured ``aiuditor.review`` spend into per-1k and per-hour cost cents."""
+    """Turn measured ``aiuditor.review`` spend into per-request millicents and per-hour cents."""
     cost = parse_decimal(customer_review_cost_usd)
     if cost < 0:
         raise ValueError("customer_review_cost_usd must be >= 0")
@@ -198,22 +200,22 @@ def calibrate_from_measured(
         cost_token_usd=cost_token_usd,
         cost_hour_usd=cost_hour_usd,
     )
-    review_per_1k_cents = 0
+    review_per_request_millicents = 0
     review_per_hour_cents = 0
-    if cost_token > 0 and tokens_sold == 0:
-        raise ValueError(
-            "token-attributed review cost is positive but tokens_sold is zero; "
-            "supply customer_review_cost_token_usd and customer_review_cost_hour_usd "
-            "or increase tokens_sold"
-        )
+    token_reviews = 0 if token_review_count is None else token_review_count
+    if cost_token > 0:
+        if token_reviews <= 0:
+            raise ValueError(
+                "token-attributed review cost is positive but token_review_count is zero; "
+                "supply token_review_count from Plane plane_ai_review_usage"
+            )
+        per_review_usd = _quantize_cost_usd(cost_token / Decimal(token_reviews))
+        review_per_request_millicents = usd_to_millicents(per_review_usd)
     if cost_hour > 0 and hours <= 0:
         raise ValueError(
             "hour-attributed review cost is positive but hours_sold is zero; "
             "supply per-sales-type review costs or increase hours_sold"
         )
-    if tokens_sold > 0:
-        dollars_per_1k = (cost_token / Decimal(tokens_sold)) * Decimal(1000)
-        review_per_1k_cents = ceil_cents(dollars_per_1k)
     if hours > 0:
         review_per_hour_cents = ceil_cents(cost_hour / hours)
     body: dict[str, int | str] = {
@@ -222,7 +224,9 @@ def calibrate_from_measured(
         "hours_sold": dec_str(hours),
         "review_cost_token_share_usd": _cost_str(cost_token),
         "review_cost_hour_share_usd": _cost_str(cost_hour),
-        "review_per_1k_cents": review_per_1k_cents,
+        "review_per_1k_cents": 0,
+        "review_per_1k_millicents": 0,
+        "review_per_request_millicents": review_per_request_millicents,
         "review_per_hour_cents": review_per_hour_cents,
         "method": "measured",
     }

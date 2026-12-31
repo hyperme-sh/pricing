@@ -31,8 +31,21 @@ def test_calibrate_from_measured_splits_cost_by_review_counts():
     )
     assert out["review_cost_token_share_usd"] == "5"
     assert out["review_cost_hour_share_usd"] == "5"
-    assert out["review_per_1k_cents"] == 5000
+    assert out["review_per_1k_cents"] == 0
+    assert out["review_per_request_millicents"] == 5000
     assert out["review_per_hour_cents"] == 5
+
+
+def test_calibrate_measured_emits_per_request_millicents_from_review_count():
+    """$10 over 100 model-reviewed requests → 10_000 millicents per request."""
+    out = calibrate_from_measured(
+        customer_review_cost_usd=Decimal("10"),
+        tokens_sold=0,
+        hours_sold=Decimal(0),
+        token_review_count=100,
+    )
+    assert out["review_per_request_millicents"] == 10_000
+    assert out["review_per_hour_cents"] == 0
 
 
 def test_calibrate_review_volume_weighting_realistic():
@@ -361,14 +374,15 @@ def test_calibrate_rejects_nonzero_per_type_costs_when_total_is_zero():
         )
 
 
-def test_calibrate_rejects_positive_token_cost_with_zero_tokens_sold():
-    with pytest.raises(ValueError, match="tokens_sold is zero"):
+def test_calibrate_rejects_positive_token_cost_with_zero_token_review_count():
+    with pytest.raises(ValueError, match="token_review_count is zero"):
         calibrate_from_measured(
             customer_review_cost_usd=Decimal("10"),
-            tokens_sold=0,
-            hours_sold=Decimal("100"),
-            token_review_count=100,
-            hourly_review_count=100,
+            tokens_sold=100,
+            hours_sold=Decimal(0),
+            customer_review_cost_token_usd=Decimal("10"),
+            customer_review_cost_hour_usd=Decimal(0),
+            token_review_count=0,
         )
 
 

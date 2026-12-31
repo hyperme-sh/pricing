@@ -1,10 +1,10 @@
 {
   "version": "2026-12-31.3",
-  "source": "Simulated defaults from the private market-sim reference (seed 5547) and the 2026-09-25 pricing memos. AIuditor review pass-through uses gpt-4o-mini list rates from https://developers.openai.com/api/docs/models/gpt-4o-mini ($0.15/1M input, $0.60/1M output; deprecated; retrieved 2026-12-30) as the interim planning basis; replace with GPT-6 Luna (https://developers.openai.com/api/docs/models/gpt-6-luna) or operator AI_REVIEW_MODEL_COSTS_JSON before gpt-4o-mini shutdown. Production reviewer: ai-service AI_REVIEW_POLICY_JSON select_reviewer (review_config.py L108–114). per_review_usd = 2200×input_rate + 150×output_rate = 0.00042; review_per_request_millicents 42. review_per_1k_millicents deprecated at 0. Hourly review cents 0 until throughput sourced. Platform fee (take) not set here.",
+  "source": "Simulated defaults from the private market-sim reference (seed 5547) and the 2026-09-25 pricing memos. AIuditor review_per_request_millicents is a unit rate for billing to add once per request where a model review actually runs—not rules-only, deterministic_only, cached, or replayed. Pricing does not fold it into per-1k inference; hourly review cents 0 until throughput sourced. Interim gpt-4o-mini list rates (https://developers.openai.com/api/docs/models/gpt-4o-mini; deprecated; retrieved 2026-12-30): per_review_usd = 2200×input + 150×output = 0.00042 → 42 millicents. Planned GPT-6 Luna (https://developers.openai.com/api/docs/models/gpt-6-luna) ~30 millicents at 2200/150 before reasoning tokens. Production reviewer: ai-service AI_REVIEW_POLICY_JSON select_reviewer (review_config.py L108–114). Platform fee (take) not set here.",
   "effective_from": "2027-01-01T00:00:00Z",
   "changelog": {
     "previous_version": "2026-12-31.1",
-    "summary": "Flat per-request AIuditor review (42 millicents); hourly review pending."
+    "summary": "Unit flat charge per model-reviewed request (42 millicents); not rules-only/cached/replay; hourly pending."
   },
   "floor": {
     "depreciation_years": 3,
@@ -59,7 +59,7 @@
       "When utilization is not supplied, the floor assumes 50% busy",
       "A day-ahead award can move up to a higher choice when the cleared price allows it",
       "A real-time fill locks its price for up to 24 hours",
-      "AIuditor request review cost is included in per-token prices (flat per reviewed request), including fallback routes"
+      "A separate flat charge per model-reviewed request applies when a model review runs (not rules-only, deterministic_only, cached, or replayed), including fallback routes"
     ]
   },
   "aiuditor": {

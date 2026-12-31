@@ -92,7 +92,7 @@ def test_aiuditor_ruleset_publishes_gpt_4o_mini_estimate():
     assert aiuditor["calibration"]["method"] == "estimated"
     assert aiuditor["calibration"]["reviewer_model"] == "gpt-4o-mini"
     assert aiuditor["calibration"]["cost_per_review_usd"] == "0.00042"
-    assert any("AIuditor" in line for line in loaded.raw["public"]["lines"])
+    assert any("model-reviewed request" in line for line in loaded.raw["public"]["lines"])
 
 
 def test_lock_ruleset_is_a_new_file_and_does_not_edit_the_first():

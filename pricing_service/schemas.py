@@ -10,6 +10,18 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+_AIUDITOR_REVIEW_PER_REQUEST_MILLICENTS_DESC = (
+    "Unit price in thousandths of a cent for one model-reviewed request at cost (not grossed up "
+    "by take). Applies only when a model review actually runs—not for rules-only, "
+    "deterministic_only, cached, or replayed outcomes. Pricing returns this rate; the billing "
+    "consumer adds it once per model-reviewed request."
+)
+_AIUDITOR_REVIEW_PER_REQUEST_BILLED_MILLICENTS_DESC = (
+    "Billed unit price in thousandths of a cent per model-reviewed request (pass-through at cost; "
+    "processor fees when configured). Same applicability as aiuditor_review_per_request_millicents: "
+    "model review only; billing consumer adds once per qualifying request."
+)
+
 
 class _Model(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -130,7 +142,10 @@ class AiuditorReviewCalibrateOut(_Model):
     review_per_1k_cents: int = 0
     review_per_hour_cents: int
     review_per_1k_millicents: int | None = None
-    review_per_request_millicents: int | None = None
+    review_per_request_millicents: int | None = Field(
+        default=None,
+        description=_AIUDITOR_REVIEW_PER_REQUEST_MILLICENTS_DESC,
+    )
     customer_review_cost_usd: str | None = None
     tokens_sold: str | None = None
     hours_sold: str | None = None
@@ -229,7 +244,11 @@ class TokenPriceIn(_Model):
     input_tokens_per_second: str
     output_tokens_per_second: str
     u_batch: str = "1"
-    aiuditor_review_per_request_millicents: int | None = Field(default=None, ge=0)
+    aiuditor_review_per_request_millicents: int | None = Field(
+        default=None,
+        ge=0,
+        description=_AIUDITOR_REVIEW_PER_REQUEST_MILLICENTS_DESC,
+    )
     aiuditor_review_per_hour_cents: int | None = Field(default=None, ge=0)
     reserve_includes_aiuditor_review: bool | None = Field(
         default=None,
@@ -350,8 +369,14 @@ class TokenPriceOut(_Model):
     output_per_1k_cents: int
     loaded_hour_min_cents: int = Field(description="The pool reserve. A host hour is not priced below this.")
     u_batch: str
-    aiuditor_review_per_request_millicents: int = 0
-    aiuditor_review_per_request_billed_millicents: int = 0
+    aiuditor_review_per_request_millicents: int = Field(
+        default=0,
+        description=_AIUDITOR_REVIEW_PER_REQUEST_MILLICENTS_DESC,
+    )
+    aiuditor_review_per_request_billed_millicents: int = Field(
+        default=0,
+        description=_AIUDITOR_REVIEW_PER_REQUEST_BILLED_MILLICENTS_DESC,
+    )
     request_hash: str
     idempotency_key: str | None = None
 
