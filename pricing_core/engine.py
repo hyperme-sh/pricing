@@ -291,7 +291,6 @@ def _price_round(payload: dict, ruleset: Ruleset | None, *, day_ahead: bool) -> 
         raise EngineError("orders must be a list")
 
     processor = _processor(payload)
-    round_processor = processor
     prepared = [
         _prepare_pool(
             raw, rules, day_ahead=day_ahead, degraded=degraded, processor=processor
