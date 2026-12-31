@@ -21,7 +21,9 @@ counts:
 
 `cost_token = customer_review_cost_usd × token_review_count / (token_review_count + hourly_review_count)`
 (and the symmetric hour share). A single non-zero sales type receives the full cost.
-| `estimated` | `model_costs` (same shape as Plane `AI_REVIEW_MODEL_COSTS_JSON`), `reviewer_model`, `inference_bodies`, `review_fraction`, plus `tokens_sold` / `hours_sold` | Same, using the design token budget defaults (`2200` input + `150` output per review) |
+| `estimated` | Optional `model_costs` / `reviewer_model` (else gpt-4o-mini list fallback), `request_tokens_per_body` (default `2000`), design overhead `2200` / `150` | `review_per_1k_millicents`, half-even `review_per_1k_cents`, `review_per_hour_cents` `0` until reviews/hour is sourced |
+
+Estimated per-1k uses ``review_usd_per_1k_request = cost_per_review_usd / request_tokens_per_body × 1000`` with ``review_input = tokens_per_review_input + min(request_tokens_per_body, 2000)``. Measured calibration **rejects** a positive token-attributed cost when `tokens_sold` is zero (and symmetrically for hours).
 
 Publish `review_per_1k_cents` and `review_per_hour_cents` in a new immutable ruleset under
 `pricing_core/rulesets/`. Ruleset `2026-12-31.2` ships an estimated component from the design
@@ -41,9 +43,10 @@ ruleset when Plane volume is available.
   when that billed component is included. Reuse that flag on token quotes and round pools so
   inference does not count hourly review twice. Legacy request reserves without the flag still
   receive the current billed hourly component on rounds.
-- **Pinned rulesets:** a version that omits the `aiuditor` section is upgraded from the ruleset
-  active at `round_start` (or request time) once the review ruleset is effective, so historical
-  replay before that time stays unchanged.
+- **Pinned rulesets:** a version that omits `aiuditor`, or pins only zero cent/millicent components
+  (for example `2026-12-31.1`), is upgraded from the ruleset active at `round_start` once the
+  review ruleset is effective. Historical replay before that time stays unchanged.
+- **Round pools:** responses include `reserve_includes_aiuditor_review` for token-quote callers.
 - **Fallback routes** include the same review components. Public transparency states review cost is
   included in all per-token and hourly prices, including fallback routes—not only certified pools.
 

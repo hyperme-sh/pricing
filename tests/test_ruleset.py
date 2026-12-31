@@ -85,8 +85,9 @@ def test_aiuditor_ruleset_publishes_gpt_4o_mini_estimate():
     assert sidecar == digest
     loaded = load_ruleset("2026-12-31.2")
     aiuditor = loaded.raw["aiuditor"]
-    assert aiuditor["review_per_1k_cents"] == 21
-    assert aiuditor["review_per_hour_cents"] == 210
+    assert aiuditor["review_per_1k_cents"] == 0
+    assert aiuditor["review_per_1k_millicents"] == 36
+    assert aiuditor["review_per_hour_cents"] == 0
     assert aiuditor["calibration"]["method"] == "estimated"
     assert aiuditor["calibration"]["reviewer_model"] == "gpt-4o-mini"
     assert any("AIuditor" in line for line in loaded.raw["public"]["lines"])

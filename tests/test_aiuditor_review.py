@@ -65,26 +65,36 @@ def test_effective_review_cents_raises_override_only():
     assert effective_review_cents(8, 5) == 8
 
 
-def test_estimate_uses_plane_shaped_model_costs():
+def test_estimate_uses_per_review_formula_not_invented_volumes():
     costs = model_costs_from_object(
-        {"review-model": {"complete_flat_usd": "0.00042"}, "default": {"input_per_million": "1"}}
+        {
+            "review-model": {
+                "input_per_million": "0.15",
+                "output_per_million": "0.60",
+                "complete_flat_usd": "0",
+            }
+        }
     )
     per = cost_per_review_usd(
-        model_costs=costs, reviewer_model="review-model", input_tokens=100, output_tokens=20
+        model_costs=costs,
+        reviewer_model="review-model",
+        input_tokens=4200,
+        output_tokens=150,
+        use_complete_flat=False,
     )
-    assert per == Decimal("0.00042")
+    assert per == Decimal("0.00072")
     out = estimate_calibration(
         model_costs=costs,
         reviewer_model="review-model",
-        input_tokens_per_review=2200,
-        output_tokens_per_review=150,
-        inference_bodies=1000,
+        tokens_per_review_input=2200,
+        tokens_per_review_output=150,
+        request_tokens_per_body=2000,
         review_fraction="1",
-        tokens_sold=500_000,
-        hours_sold=0,
     )
     assert out["method"] == "estimated"
-    assert int(out["review_per_1k_cents"]) >= 0
+    assert out["review_per_1k_millicents"] == 36
+    assert out["review_per_1k_cents"] == 0
+    assert out["review_per_hour_cents"] == 0
 
 
 def test_review_pass_through_ignores_take_but_grosses_processor():
@@ -243,6 +253,12 @@ def test_pinned_ruleset_upgrades_aiuditor_section_after_effective():
     assert isinstance(after.raw.get("aiuditor"), dict)
 
 
+def test_pinned_zero_aiuditor_ruleset_upgrades_to_active_estimate():
+    pinned = load_ruleset("2026-12-31.1")
+    after = with_aiuditor_from_active(pinned, datetime(2027, 6, 1, tzinfo=timezone.utc))
+    assert after.raw["aiuditor"]["review_per_1k_millicents"] == 36
+
+
 def test_round_applies_review_to_legacy_request_reserve():
     floor = price_floor(
         {
@@ -317,6 +333,42 @@ def test_round_does_not_add_review_to_inclusive_request_reserve():
         }
     )
     assert round_body["pools"][0]["reserve_cents"] == floor["reserve_cents"]
+
+
+def test_calibrate_rejects_positive_token_cost_with_zero_tokens_sold():
+    with pytest.raises(ValueError, match="tokens_sold is zero"):
+        calibrate_from_measured(
+            customer_review_cost_usd=Decimal("10"),
+            tokens_sold=0,
+            hours_sold=Decimal("100"),
+            token_review_count=100,
+            hourly_review_count=100,
+        )
+
+
+def test_round_reserve_only_pool_applies_review_without_take():
+    round_body = price_realtime(
+        {
+            "round_id": "r-reserve-only-review",
+            "ruleset_version": "2026-09-25.2",
+            "pools": [
+                {
+                    "pool_id": "h100@default",
+                    "class_id": "h100",
+                    "region": "default",
+                    "supply_hours": "1",
+                    "n_hosts": 3,
+                    "reserve_cents": 120,
+                    "aiuditor_review_per_hour_cents": 5,
+                    "prev_base_cents": 120,
+                    "trailing_util_24h": "0.2",
+                }
+            ],
+            "orders": [],
+        }
+    )
+    assert round_body["pools"][0]["reserve_cents"] == 125
+    assert round_body["pools"][0]["reserve_includes_aiuditor_review"] is True
 
 
 def test_calibration_api_rejects_empty_denominators():

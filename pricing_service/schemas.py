@@ -82,7 +82,12 @@ class AiuditorReviewCalibrateIn(_Model):
     reviewer_model: str | None = None
     input_tokens_per_review: int = Field(default=2200, ge=0)
     output_tokens_per_review: int = Field(default=150, ge=0)
-    inference_bodies: int | None = Field(default=None, ge=0)
+    request_tokens_per_body: int = Field(
+        default=2000,
+        ge=1,
+        description="Request body size for estimated per-1k planning (design content cap default).",
+    )
+    model_cost_source: str | None = None
     review_fraction: str = "1"
 
     @model_validator(mode="after")
@@ -92,8 +97,8 @@ class AiuditorReviewCalibrateIn(_Model):
         hours = parse_decimal(self.hours_sold)
         if hours < 0:
             raise ValueError("hours_sold must be >= 0")
-        if self.tokens_sold == 0 and hours <= 0:
-            raise ValueError("tokens_sold or hours_sold must be positive")
+        if self.method == "measured" and self.tokens_sold == 0 and hours <= 0:
+            raise ValueError("tokens_sold or hours_sold must be positive for measured calibration")
         if self.method == "measured" and self.customer_review_cost_usd is None:
             raise ValueError("customer_review_cost_usd is required when method is measured")
         if self.method == "measured":
@@ -105,32 +110,29 @@ class AiuditorReviewCalibrateIn(_Model):
                     raise ValueError(
                         "token_review_count or hourly_review_count is required for measured calibration"
                     )
-        if self.method == "estimated":
-            if self.model_costs is None:
-                raise ValueError("model_costs is required when method is estimated")
-            if not self.reviewer_model:
-                raise ValueError("reviewer_model is required when method is estimated")
-            if self.inference_bodies is None:
-                raise ValueError("inference_bodies is required when method is estimated")
         return self
 
 
 class AiuditorReviewCalibrateOut(_Model):
     engine_version: str
     method: str
-    customer_review_cost_usd: str
-    tokens_sold: str
-    hours_sold: str
     review_per_1k_cents: int
     review_per_hour_cents: int
+    review_per_1k_millicents: int | None = None
+    customer_review_cost_usd: str | None = None
+    tokens_sold: str | None = None
+    hours_sold: str | None = None
     review_cost_token_share_usd: str | None = None
     review_cost_hour_share_usd: str | None = None
     token_review_count: str | None = None
     hourly_review_count: str | None = None
     cost_per_review_usd: str | None = None
-    reviewed_bodies: str | None = None
+    review_usd_per_1k_request: str | None = None
+    request_tokens_per_body: str | None = None
     review_fraction: str | None = None
     reviewer_model: str | None = None
+    model_cost_source: str | None = None
+    hourly_calibration: str | None = None
     request_hash: str
     idempotency_key: str | None = None
 
@@ -219,6 +221,7 @@ class TokenPriceIn(_Model):
         default=None,
         description="True when base/reserve already include the billed hourly AIuditor component.",
     )
+    processor_pct: str | None = None
 
 
 class FillOut(_Model):
@@ -267,6 +270,10 @@ class PoolOut(_Model):
     supply_hours: str
     supply_clamped: bool
     reserve_source: str
+    reserve_includes_aiuditor_review: bool = Field(
+        default=False,
+        description="True when this pool's reserve includes billed hourly AIuditor review.",
+    )
     boost: BoostOut
     next_ema_cents: int
 
@@ -330,7 +337,11 @@ class TokenPriceOut(_Model):
     loaded_hour_min_cents: int = Field(description="The pool reserve. A host hour is not priced below this.")
     u_batch: str
     aiuditor_review_per_1k_cents: int = 0
+    aiuditor_review_per_1k_millicents: int = 0
     aiuditor_review_per_1k_billed_cents: int = 0
+    aiuditor_review_per_1k_billed_millicents: int = 0
+    input_per_1k_millicents: int | None = None
+    output_per_1k_millicents: int | None = None
     request_hash: str
     idempotency_key: str | None = None
 

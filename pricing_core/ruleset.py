@@ -16,6 +16,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 
+from pricing_core.aiuditor_review import aiuditor_section_effective_for_quotes
 from pricing_core.money import D, parse_decimal
 from pricing_core.transparency import choose_active, customer_visible, known_parameter_paths, public_lines
 
@@ -111,18 +112,20 @@ def earliest_aiuditor_effective_from(*, root: Path | None = None) -> datetime | 
 
 
 def with_aiuditor_from_active(pinned: Ruleset, as_of: datetime, *, root: Path | None = None) -> Ruleset:
-    """Overlay ``aiuditor`` from the ruleset active at ``as_of`` when a pin omits it."""
-    if isinstance(pinned.raw.get("aiuditor"), dict):
-        return pinned
+    """Overlay ``aiuditor`` from the ruleset active at ``as_of`` when a pin omits it or carries zero amounts."""
+    pinned_ai = pinned.raw.get("aiuditor")
     threshold = earliest_aiuditor_effective_from(root=root)
     if threshold is None or as_of < threshold:
         return pinned
     active_name = active_version(as_of, root=root)
     active = load_ruleset(active_name, root=root)
-    if not isinstance(active.raw.get("aiuditor"), dict):
+    active_ai = active.raw.get("aiuditor")
+    if not isinstance(active_ai, dict):
+        return pinned
+    if isinstance(pinned_ai, dict) and aiuditor_section_effective_for_quotes(pinned_ai, active_ai):
         return pinned
     merged = dict(pinned.raw)
-    merged["aiuditor"] = active.raw["aiuditor"]
+    merged["aiuditor"] = active_ai
     return Ruleset(
         version=pinned.version,
         sha256=pinned.sha256,
@@ -324,7 +327,9 @@ def validate_ruleset(raw: object) -> None:
         _positive_int(market["lock_hours_max"], "market.lock_hours_max")
     if "aiuditor" in raw:
         aiuditor = _section(raw, "aiuditor")
-        for key in ("review_per_1k_cents", "review_per_hour_cents"):
+        for key in ("review_per_1k_cents", "review_per_hour_cents", "review_per_1k_millicents"):
+            if key not in aiuditor:
+                continue
             value = aiuditor.get(key, 0)
             if isinstance(value, bool) or not isinstance(value, int) or value < 0:
                 raise RulesetError(f"aiuditor.{key} must be a non-negative integer")

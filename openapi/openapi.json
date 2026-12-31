@@ -537,17 +537,23 @@
             "title": "Output Tokens Per Review",
             "default": 150
           },
-          "inference_bodies": {
+          "request_tokens_per_body": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Request Tokens Per Body",
+            "description": "Request body size for estimated per-1k planning (design content cap default).",
+            "default": 2000
+          },
+          "model_cost_source": {
             "anyOf": [
               {
-                "type": "integer",
-                "minimum": 0.0
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Inference Bodies"
+            "title": "Model Cost Source"
           },
           "review_fraction": {
             "type": "string",
@@ -573,18 +579,6 @@
             "type": "string",
             "title": "Method"
           },
-          "customer_review_cost_usd": {
-            "type": "string",
-            "title": "Customer Review Cost Usd"
-          },
-          "tokens_sold": {
-            "type": "string",
-            "title": "Tokens Sold"
-          },
-          "hours_sold": {
-            "type": "string",
-            "title": "Hours Sold"
-          },
           "review_per_1k_cents": {
             "type": "integer",
             "title": "Review Per 1K Cents"
@@ -592,6 +586,50 @@
           "review_per_hour_cents": {
             "type": "integer",
             "title": "Review Per Hour Cents"
+          },
+          "review_per_1k_millicents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Per 1K Millicents"
+          },
+          "customer_review_cost_usd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Review Cost Usd"
+          },
+          "tokens_sold": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tokens Sold"
+          },
+          "hours_sold": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hours Sold"
           },
           "review_cost_token_share_usd": {
             "anyOf": [
@@ -648,7 +686,7 @@
             ],
             "title": "Cost Per Review Usd"
           },
-          "reviewed_bodies": {
+          "review_usd_per_1k_request": {
             "anyOf": [
               {
                 "type": "string"
@@ -657,7 +695,18 @@
                 "type": "null"
               }
             ],
-            "title": "Reviewed Bodies"
+            "title": "Review Usd Per 1K Request"
+          },
+          "request_tokens_per_body": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Tokens Per Body"
           },
           "review_fraction": {
             "anyOf": [
@@ -681,6 +730,28 @@
             ],
             "title": "Reviewer Model"
           },
+          "model_cost_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Cost Source"
+          },
+          "hourly_calibration": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hourly Calibration"
+          },
           "request_hash": {
             "type": "string",
             "title": "Request Hash"
@@ -702,9 +773,6 @@
         "required": [
           "engine_version",
           "method",
-          "customer_review_cost_usd",
-          "tokens_sold",
-          "hours_sold",
           "review_per_1k_cents",
           "review_per_hour_cents",
           "request_hash"
@@ -1563,6 +1631,12 @@
             "type": "string",
             "title": "Reserve Source"
           },
+          "reserve_includes_aiuditor_review": {
+            "type": "boolean",
+            "title": "Reserve Includes Aiuditor Review",
+            "description": "True when this pool's reserve includes billed hourly AIuditor review.",
+            "default": false
+          },
           "boost": {
             "$ref": "#/components/schemas/BoostOut"
           },
@@ -2126,6 +2200,17 @@
             ],
             "title": "Reserve Includes Aiuditor Review",
             "description": "True when base/reserve already include the billed hourly AIuditor component."
+          },
+          "processor_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Processor Pct"
           }
         },
         "additionalProperties": false,
@@ -2226,10 +2311,42 @@
             "title": "Aiuditor Review Per 1K Cents",
             "default": 0
           },
+          "aiuditor_review_per_1k_millicents": {
+            "type": "integer",
+            "title": "Aiuditor Review Per 1K Millicents",
+            "default": 0
+          },
           "aiuditor_review_per_1k_billed_cents": {
             "type": "integer",
             "title": "Aiuditor Review Per 1K Billed Cents",
             "default": 0
+          },
+          "aiuditor_review_per_1k_billed_millicents": {
+            "type": "integer",
+            "title": "Aiuditor Review Per 1K Billed Millicents",
+            "default": 0
+          },
+          "input_per_1k_millicents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Per 1K Millicents"
+          },
+          "output_per_1k_millicents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Per 1K Millicents"
           },
           "request_hash": {
             "type": "string",

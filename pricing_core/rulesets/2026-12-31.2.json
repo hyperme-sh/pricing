@@ -1,10 +1,10 @@
 {
   "version": "2026-12-31.2",
-  "source": "Simulated defaults from the private market-sim reference (seed 5547) and the 2026-09-25 pricing memos. AIuditor review cent components are estimated from OpenAI gpt-4o-mini public API list prices (https://openai.com/api/pricing/, input $0.15 per 1M tokens and output $0.60 per 1M tokens, retrieved 2025-12-31) at 2200 input and 150 output tokens per review with review_fraction 1, using a planning window of 1,000,000 inference bodies, 1,000,000 tokens sold, and 100 hours sold. Not measured prices, utilization, or revenue. The platform fee (take) is not set here.",
+  "source": "Simulated defaults from the private market-sim reference (seed 5547) and the 2026-09-25 pricing memos. AIuditor review pass-through uses gpt-4o-mini OpenAI API list prices as the planning fallback because production reviewer choice comes from the first qualifying entry in ai-service AI_REVIEW_POLICY_JSON (hyperme-sh/ai-service src/ai_service/infrastructure/review_config.py select_reviewer, lines 108–114; ai-service#22) and Plane AI_REVIEW_MODEL_COSTS_JSON is operator-supplied with no committed default (plane#230). Per-1k uses review_usd_per_1k_request = cost_per_review_usd / request_tokens_per_body × 1000 with tokens_per_review_input 2200 and tokens_per_review_output 150 as fixed overhead per design, review_input = 2200 + min(request_tokens, 2000), request_tokens_per_body 2000 (design content cap), review_fraction 1, at-cost pass-through in review_per_1k_millicents (36 = 0.036¢ per 1k request tokens). review_per_hour_cents stays 0 until reviewed-requests-per-hour is sourced. Not measured prices, utilization, or revenue. The platform fee (take) is not set here.",
   "effective_from": "2027-01-01T00:00:00Z",
   "changelog": {
     "previous_version": "2026-12-31.1",
-    "summary": "Publishes estimated AIuditor review cent components (gpt-4o-mini list-price estimate)."
+    "summary": "Publishes estimated AIuditor review millicent per-1k (gpt-4o-mini list-price formula); hourly pending."
   },
   "floor": {
     "depreciation_years": 3,
@@ -63,18 +63,21 @@
     ]
   },
   "aiuditor": {
-    "review_per_1k_cents": 21,
-    "review_per_hour_cents": 210,
+    "review_per_1k_cents": 0,
+    "review_per_1k_millicents": 36,
+    "review_per_hour_cents": 0,
     "calibration": {
       "method": "estimated",
       "reviewer_model": "gpt-4o-mini",
-      "model_cost_source": "OpenAI API list price (openai.com/api/pricing, 2025-12-31)",
+      "model_cost_source": "https://openai.com/api/pricing/ (retrieved 2025-12-31)",
+      "reviewer_model_source": "hyperme-sh/ai-service review_config.py select_reviewer L108-L114; Plane AI_REVIEW_MODEL_COSTS_JSON operator-required (plane#230)",
       "tokens_per_review_input": 2200,
       "tokens_per_review_output": 150,
+      "request_tokens_per_body": 2000,
+      "content_token_cap": 2000,
       "review_fraction": "1",
-      "planning_inference_bodies": 1000000,
-      "planning_tokens_sold": 1000000,
-      "planning_hours_sold": "100"
+      "review_usd_per_1k_request": "0.00036",
+      "hourly_calibration": "pending"
     }
   }
 }
