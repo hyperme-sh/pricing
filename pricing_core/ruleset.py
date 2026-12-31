@@ -24,6 +24,7 @@ _PUBLISHED_FILES = {
     "2026-09-25.1": "2026-09-25.1.json",
     "2026-09-25.2": "2026-09-25.2.json",
     "2026-12-31.1": "2026-12-31.1.json",
+    "2026-12-31.2": "2026-12-31.2.json",
 }
 PUBLISHED_VERSIONS = tuple(_PUBLISHED_FILES)
 

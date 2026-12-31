@@ -299,7 +299,10 @@ class FloorOut(_Model):
         description="True when reserve_cents already includes the billed hourly AIuditor component.",
     )
     aiuditor_review_per_hour_cents: int = 0
-    aiuditor_review_per_hour_billed_cents: int = 0
+    aiuditor_review_per_hour_billed_cents: int = Field(
+        default=0,
+        description="Hourly review cents billed into the reserve at cost (processor gross-up only).",
+    )
     floor_usd: str
     reserve_usd: str
     u_used: str

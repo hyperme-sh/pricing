@@ -37,8 +37,8 @@ from pricing_core.orders import Order, PainState, Rung, apply_pain
 from pricing_core.ruleset import Ruleset, RulesetError, active_version, load_ruleset, with_aiuditor_from_active
 from pricing_core.aiuditor_review import (
     effective_review_cents,
-    gross_up_component_cents,
     review_components_from_ruleset,
+    review_pass_through_cents,
 )
 from pricing_core.token_pricing import inference_reference_cents, price_per_thousand_cents
 
@@ -83,7 +83,7 @@ def price_floor(payload: dict, ruleset: Ruleset | None = None) -> dict:
         )
     except (TypeError, ValueError) as exc:
         raise EngineError(str(exc)) from exc
-    review_hour_billed = gross_up_component_cents(review_hour_cost, take, processor_pct=processor_pct)
+    review_hour_billed = review_pass_through_cents(review_hour_cost, processor_pct=processor_pct)
     reserve_with_review = quote["reserve_cents"] + review_hour_billed
     includes_review = review_hour_billed > 0
     body = {
@@ -128,9 +128,8 @@ def _pool_review_billed_cents(
     take_raw = raw.get("take")
     if take_raw is None:
         raise EngineError(f"{pool_id}: take is required when aiuditor_review_per_hour_cents is set")
-    take = parse_decimal(take_raw)
     pct, _per_hour, _fixed, _hours = processor
-    return gross_up_component_cents(review_hour_cost, take, processor_pct=pct)
+    return review_pass_through_cents(review_hour_cost, processor_pct=pct)
 
 
 def _ensure_request_reserve_includes_review(
@@ -282,7 +281,7 @@ def price_tokens(payload: dict, ruleset: Ruleset | None = None) -> dict:
     base = _required_cents(payload, "base_cents")
     reserve = _required_cents(payload, "reserve_cents")
     review_cost_per_1k = _review_per_1k_cost(payload, rules)
-    review_hour_billed = gross_up_component_cents(_review_per_hour_cost(payload, rules), take)
+    review_hour_billed = review_pass_through_cents(_review_per_hour_cost(payload, rules))
     includes_review = payload.get("reserve_includes_aiuditor_review")
     if includes_review is not None and not isinstance(includes_review, bool):
         raise EngineError("reserve_includes_aiuditor_review must be a boolean")
@@ -299,7 +298,7 @@ def price_tokens(payload: dict, ruleset: Ruleset | None = None) -> dict:
         output_tps = _required_decimal(payload, "output_tokens_per_second")
         input_per_1k = price_per_thousand_cents(billed, input_tps, u_batch)
         output_per_1k = price_per_thousand_cents(billed, output_tps, u_batch)
-        review_billed_per_1k = gross_up_component_cents(review_cost_per_1k, take)
+        review_billed_per_1k = review_pass_through_cents(review_cost_per_1k)
         input_per_1k += review_billed_per_1k
         output_per_1k += review_billed_per_1k
     except (TypeError, ValueError) as exc:
@@ -674,7 +673,7 @@ def _reserve_for_pool(
         )
         review_hour = _pool_review_per_hour_cents(raw, rules, pool_id)
         if review_hour:
-            quoted += gross_up_component_cents(review_hour, take, processor_pct=pct)
+            quoted += review_pass_through_cents(review_hour, processor_pct=pct)
     except (TypeError, ValueError) as exc:
         raise EngineError(f"{pool_id}: {exc}") from exc
     return quoted, "floor"

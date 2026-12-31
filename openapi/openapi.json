@@ -1031,6 +1031,7 @@
           "aiuditor_review_per_hour_billed_cents": {
             "type": "integer",
             "title": "Aiuditor Review Per Hour Billed Cents",
+            "description": "Hourly review cents billed into the reserve at cost (processor gross-up only).",
             "default": 0
           },
           "floor_usd": {

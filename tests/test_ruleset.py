@@ -78,6 +78,20 @@ def test_aiuditor_ruleset_is_a_new_file_with_zero_components_until_calibration()
     assert loaded.raw["aiuditor"]["calibration"]["tokens_per_review_input"] == 2200
 
 
+def test_aiuditor_ruleset_publishes_gpt_4o_mini_estimate():
+    path = ruleset_dir() / "2026-12-31.2.json"
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    sidecar = (path.parent / f"{path.name}.sha256").read_text(encoding="utf-8").strip()
+    assert sidecar == digest
+    loaded = load_ruleset("2026-12-31.2")
+    aiuditor = loaded.raw["aiuditor"]
+    assert aiuditor["review_per_1k_cents"] == 21
+    assert aiuditor["review_per_hour_cents"] == 210
+    assert aiuditor["calibration"]["method"] == "estimated"
+    assert aiuditor["calibration"]["reviewer_model"] == "gpt-4o-mini"
+    assert any("AIuditor" in line for line in loaded.raw["public"]["lines"])
+
+
 def test_lock_ruleset_is_a_new_file_and_does_not_edit_the_first():
     first = ruleset_dir() / "2026-09-25.1.json"
     assert hashlib.sha256(first.read_bytes()).hexdigest() == PINNED_SHA256

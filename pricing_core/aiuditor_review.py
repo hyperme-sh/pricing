@@ -238,13 +238,35 @@ def estimate_calibration(
     return calibrated
 
 
+def review_pass_through_cents(
+    cost_cents: int,
+    *,
+    processor_pct: Decimal = Decimal(0),
+) -> int:
+    """Pass review cost through at cost; gross up only processor fees when they apply."""
+    if cost_cents < 0:
+        raise ValueError("cost_cents must be >= 0")
+    if not (Decimal(0) <= processor_pct < 1):
+        raise ValueError("processor_pct must be in [0, 1)")
+    if cost_cents == 0:
+        return 0
+    if processor_pct == 0:
+        return cost_cents
+    dollars = Decimal(cost_cents) / Decimal(100)
+    return ceil_cents(dollars / (Decimal(1) - processor_pct))
+
+
 def gross_up_component_cents(
     cost_cents: int,
     take: Decimal,
     *,
     processor_pct: Decimal = Decimal(0),
 ) -> int:
-    """Ceiling gross-up so the component survives take and optional processor fees."""
+    """Ceiling gross-up so a fee-bearing component survives take and processor fees.
+
+    AIuditor review uses :func:`review_pass_through_cents` instead; inference prices
+    still use this helper with ``take``.
+    """
     if cost_cents < 0:
         raise ValueError("cost_cents must be >= 0")
     if not (Decimal(0) <= take < 1):

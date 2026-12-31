@@ -13,6 +13,7 @@ from pricing_core.aiuditor_review import (
     effective_review_cents,
     estimate_calibration,
     gross_up_component_cents,
+    review_pass_through_cents,
     model_costs_from_object,
 )
 from pricing_core.engine import EngineError, price_aiuditor_review_calibration, price_floor, price_realtime, price_tokens
@@ -86,7 +87,14 @@ def test_estimate_uses_plane_shaped_model_costs():
     assert int(out["review_per_1k_cents"]) >= 0
 
 
-def test_token_prices_add_grossed_up_review_component():
+def test_review_pass_through_ignores_take_but_grosses_processor():
+    assert review_pass_through_cents(10, processor_pct=Decimal(0)) == 10
+    assert review_pass_through_cents(10, processor_pct=Decimal("0.10")) == gross_up_component_cents(
+        10, Decimal(0), processor_pct=Decimal("0.10")
+    )
+
+
+def test_token_prices_add_review_at_cost_not_take():
     base = price_tokens(
         {
             "base_cents": 200,
@@ -110,11 +118,10 @@ def test_token_prices_add_grossed_up_review_component():
             "ruleset_version": "2026-09-25.2",
         }
     )
-    billed = gross_up_component_cents(10, Decimal("0.10"))
     assert base["aiuditor_review_per_1k_cents"] == 10
-    assert base["aiuditor_review_per_1k_billed_cents"] == billed
-    assert base["input_per_1k_cents"] == plain["input_per_1k_cents"] + billed
-    assert base["output_per_1k_cents"] == plain["output_per_1k_cents"] + billed
+    assert base["aiuditor_review_per_1k_billed_cents"] == 10
+    assert base["input_per_1k_cents"] == plain["input_per_1k_cents"] + 10
+    assert base["output_per_1k_cents"] == plain["output_per_1k_cents"] + 10
 
 
 def test_token_inference_excludes_billed_hourly_review_when_reserve_is_marked_inclusive():
@@ -211,8 +218,7 @@ def test_floor_reserve_includes_review_hour_component():
             "ruleset_version": "2026-09-25.2",
         }
     )
-    billed = gross_up_component_cents(5, Decimal("0.12"))
-    assert floor["reserve_cents"] == plain["reserve_cents"] + billed
+    assert floor["reserve_cents"] == plain["reserve_cents"] + 5
 
 
 def test_calibration_api_measured_with_fractional_hours():

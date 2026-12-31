@@ -23,17 +23,21 @@ counts:
 (and the symmetric hour share). A single non-zero sales type receives the full cost.
 | `estimated` | `model_costs` (same shape as Plane `AI_REVIEW_MODEL_COSTS_JSON`), `reviewer_model`, `inference_bodies`, `review_fraction`, plus `tokens_sold` / `hours_sold` | Same, using the design token budget defaults (`2200` input + `150` output per review) |
 
-Publish calibrated `review_per_1k_cents` and `review_per_hour_cents` in a new immutable ruleset under
-`pricing_core/rulesets/`. Ruleset `2026-12-31.1` ships zeros until calibration amounts are set.
+Publish `review_per_1k_cents` and `review_per_hour_cents` in a new immutable ruleset under
+`pricing_core/rulesets/`. Ruleset `2026-12-31.2` ships an estimated component from the design
+defaults (`2200` / `150` tokens per review, `review_fraction` `1`) using operator model rates in
+the Plane `AI_REVIEW_MODEL_COSTS_JSON` shape; measured calibration replaces the estimate in a later
+ruleset when Plane volume is available.
 
 ## Quotes
 
 - **`POST /v1/token-prices`:** strips the billed hourly review component from `reserve_cents` when
-  inferring the inference reference, then adds grossed-up `aiuditor_review_per_1k_cents` equally to
-  input and output per-1k quotes (`take` applies to the review component the same way as inference).
+  inferring the inference reference, then adds `aiuditor_review_per_1k_cents` at cost equally to
+  input and output per-1k quotes. Review cost is not grossed up by the platform take.
 - **`POST /v1/floors`** and pool reserves: optional `aiuditor_review_per_hour_cents` may raise the
-  ruleset component (`max(ruleset, override)`; omitted or null uses the ruleset). Hourly review is
-  grossed up into the reserve. The floors response sets `reserve_includes_aiuditor_review: true`
+  ruleset component (`max(ruleset, override)`; omitted or null uses the ruleset). Hourly review
+  passes through at cost into the reserve, grossing up only processor fees when they apply. The
+  floors response sets `reserve_includes_aiuditor_review: true`
   when that billed component is included. Reuse that flag on token quotes and round pools so
   inference does not count hourly review twice. Legacy request reserves without the flag still
   receive the current billed hourly component on rounds.
