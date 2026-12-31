@@ -261,7 +261,11 @@ def estimate_calibration(
     content_token_cap: int = DESIGN_REVIEW_CONTENT_TOKEN_CAP,
     model_cost_source: str | None = None,
 ) -> dict[str, int | str]:
-    """Plan flat per-request review millicents from one model review per body."""
+    """Plan flat per-request review millicents from one model review per body.
+
+    ``review_fraction`` is echoed for aggregate volume projections only; the
+    published unit rate is the full cost of one model review.
+    """
     fraction = parse_decimal(review_fraction)
     if not (Decimal(0) <= fraction <= 1):
         raise ValueError("review_fraction must be in [0, 1]")
@@ -272,7 +276,7 @@ def estimate_calibration(
         output_tokens=tokens_per_review_output,
         use_complete_flat=True,
     )
-    request_milli = usd_to_millicents(_quantize_cost_usd(per_review * fraction))
+    request_milli = usd_to_millicents(per_review)
     return {
         "method": "estimated",
         "reviewer_model": reviewer_model,

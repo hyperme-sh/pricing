@@ -556,7 +556,7 @@
             "type": "integer",
             "minimum": 1.0,
             "title": "Request Tokens Per Body",
-            "description": "Request body size for estimated per-1k planning (design content cap default).",
+            "description": "Design content token cap (default 2000) recorded on estimated calibration output.",
             "default": 2000
           },
           "model_cost_source": {
@@ -573,6 +573,7 @@
           "review_fraction": {
             "type": "string",
             "title": "Review Fraction",
+            "description": "Fraction of requests that trigger a model review, for aggregate volume projections only; does not scale review_per_request_millicents.",
             "default": "1"
           }
         },
@@ -2361,7 +2362,7 @@
           "aiuditor_review_per_request_billed_millicents": {
             "type": "integer",
             "title": "Aiuditor Review Per Request Billed Millicents",
-            "description": "Billed unit price in thousandths of a cent per model-reviewed request (pass-through at cost; processor fees when configured). Same applicability as aiuditor_review_per_request_millicents: model review only; billing consumer adds once per qualifying request.",
+            "description": "Billed unit price in thousandths of a cent per model-reviewed request. Equals aiuditor_review_per_request_millicents (pass-through at cost; no processor fee on per-request review). Processor fees apply only to hourly AIuditor reserves when configured. Same applicability: model review only; billing consumer adds once per qualifying request.",
             "default": 0
           },
           "request_hash": {

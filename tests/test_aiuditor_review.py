@@ -8,6 +8,7 @@ from decimal import Decimal
 import pytest
 
 from pricing_core.aiuditor_review import (
+    GPT_4O_MINI_LIST_RATES,
     calibrate_from_measured,
     cost_per_review_usd,
     effective_review_cents,
@@ -90,6 +91,18 @@ def test_estimate_honors_complete_flat_usd():
     )
     assert out["review_per_request_millicents"] == 42
     assert out["cost_per_review_usd"] == "0.00042"
+
+
+def test_estimate_review_fraction_does_not_scale_per_request_rate():
+    out = estimate_calibration(
+        model_costs={"gpt-4o-mini": dict(GPT_4O_MINI_LIST_RATES)},
+        reviewer_model="gpt-4o-mini",
+        tokens_per_review_input=2200,
+        tokens_per_review_output=150,
+        review_fraction="0.5",
+    )
+    assert out["review_per_request_millicents"] == 42
+    assert out["review_fraction"] == "0.5"
 
 
 def test_estimate_uses_per_review_formula_not_invented_volumes():

@@ -17,9 +17,10 @@ _AIUDITOR_REVIEW_PER_REQUEST_MILLICENTS_DESC = (
     "consumer adds it once per model-reviewed request."
 )
 _AIUDITOR_REVIEW_PER_REQUEST_BILLED_MILLICENTS_DESC = (
-    "Billed unit price in thousandths of a cent per model-reviewed request (pass-through at cost; "
-    "processor fees when configured). Same applicability as aiuditor_review_per_request_millicents: "
-    "model review only; billing consumer adds once per qualifying request."
+    "Billed unit price in thousandths of a cent per model-reviewed request. Equals "
+    "aiuditor_review_per_request_millicents (pass-through at cost; no processor fee on per-request "
+    "review). Processor fees apply only to hourly AIuditor reserves when configured. Same "
+    "applicability: model review only; billing consumer adds once per qualifying request."
 )
 
 
@@ -102,10 +103,16 @@ class AiuditorReviewCalibrateIn(_Model):
     request_tokens_per_body: int = Field(
         default=2000,
         ge=1,
-        description="Request body size for estimated per-1k planning (design content cap default).",
+        description="Design content token cap (default 2000) recorded on estimated calibration output.",
     )
     model_cost_source: str | None = None
-    review_fraction: str = "1"
+    review_fraction: str = Field(
+        default="1",
+        description=(
+            "Fraction of requests that trigger a model review, for aggregate volume projections only; "
+            "does not scale review_per_request_millicents."
+        ),
+    )
 
     @model_validator(mode="after")
     def calibration_inputs(self) -> "AiuditorReviewCalibrateIn":
