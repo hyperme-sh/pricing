@@ -1,20 +1,31 @@
 """AIuditor customer review cost in normal prices.
 
 Plane meters ``aiuditor.review`` attempts (excluding platform-only and
-``aiuditor.internal_evaluation``). Pricing divides measured customer-review
-cost by tokens sold and by hours sold and bakes the resulting variable
-component into per-1,000-token and hourly quotes.
+``aiuditor.internal_evaluation``). Measured customer-review cost is split
+across token and hourly sales by each type's share of reviewed volume, then
+converted into per-1,000-token and per-hour cost cents for quotes.
 
 Capacity planning uses the token budget in
 ``design/aiuditor-content-review.md`` (about 2,350 tokens per model review)
 and operator model rates in the same shape as Plane ``AI_REVIEW_MODEL_COSTS_JSON``.
+
+Measured split (both sales types in the window):
+
+    w_token = tokens_sold
+    w_hour  = hours_sold
+    cost_token = customer_review_cost_usd × w_token / (w_token + w_hour)
+    cost_hour  = customer_review_cost_usd × w_hour / (w_token + w_hour)
+
+Per-1k and per-hour cent components ceil from ``cost_token / tokens_sold``
+and ``cost_hour / hours_sold`` respectively. A single non-zero sales type
+receives the full cost.
 """
 
 from __future__ import annotations
 
 from decimal import Decimal
 
-from pricing_core.money import ceil_cents, parse_decimal
+from pricing_core.money import ceil_cents, dec_str, parse_decimal
 
 
 def _quantize_cost_usd(value: Decimal) -> Decimal:
@@ -80,29 +91,55 @@ def cost_per_review_usd(
     return _quantize_cost_usd(value)
 
 
+def _split_measured_cost(
+    cost: Decimal,
+    *,
+    tokens_sold: int,
+    hours_sold: Decimal,
+) -> tuple[Decimal, Decimal]:
+    """Allocate review cost by each sales type's share of reviewed volume."""
+    if tokens_sold < 0:
+        raise ValueError("tokens_sold must be >= 0")
+    if hours_sold < 0:
+        raise ValueError("hours_sold must be >= 0")
+    if tokens_sold == 0 and hours_sold == 0:
+        raise ValueError("tokens_sold or hours_sold must be positive")
+    weight_token = Decimal(tokens_sold)
+    if tokens_sold > 0 and hours_sold > 0:
+        total = weight_token + hours_sold
+        cost_token = _quantize_cost_usd(cost * weight_token / total)
+        cost_hour = _quantize_cost_usd(cost * hours_sold / total)
+        return cost_token, cost_hour
+    if tokens_sold > 0:
+        return _quantize_cost_usd(cost), Decimal(0)
+    return Decimal(0), _quantize_cost_usd(cost)
+
+
 def calibrate_from_measured(
     *,
     customer_review_cost_usd: Decimal | str,
     tokens_sold: int,
-    hours_sold: int,
+    hours_sold: Decimal | str | int,
 ) -> dict[str, int | str]:
     """Turn measured ``aiuditor.review`` spend into per-1k and per-hour cost cents."""
     cost = parse_decimal(customer_review_cost_usd)
     if cost < 0:
         raise ValueError("customer_review_cost_usd must be >= 0")
-    if tokens_sold == 0 and hours_sold == 0:
-        raise ValueError("tokens_sold or hours_sold must be positive")
+    hours = parse_decimal(hours_sold)
+    cost_token, cost_hour = _split_measured_cost(cost, tokens_sold=tokens_sold, hours_sold=hours)
     review_per_1k_cents = 0
     review_per_hour_cents = 0
     if tokens_sold > 0:
-        dollars_per_1k = (cost / Decimal(tokens_sold)) * Decimal(1000)
+        dollars_per_1k = (cost_token / Decimal(tokens_sold)) * Decimal(1000)
         review_per_1k_cents = ceil_cents(dollars_per_1k)
-    if hours_sold > 0:
-        review_per_hour_cents = ceil_cents(cost / Decimal(hours_sold))
+    if hours > 0:
+        review_per_hour_cents = ceil_cents(cost_hour / hours)
     return {
         "customer_review_cost_usd": _cost_str(cost),
         "tokens_sold": str(tokens_sold),
-        "hours_sold": str(hours_sold),
+        "hours_sold": dec_str(hours),
+        "review_cost_token_share_usd": _cost_str(cost_token),
+        "review_cost_hour_share_usd": _cost_str(cost_hour),
         "review_per_1k_cents": review_per_1k_cents,
         "review_per_hour_cents": review_per_hour_cents,
         "method": "measured",
@@ -118,7 +155,7 @@ def estimate_calibration(
     inference_bodies: int,
     review_fraction: Decimal | str,
     tokens_sold: int,
-    hours_sold: int,
+    hours_sold: Decimal | str | int,
 ) -> dict[str, int | str]:
     """Plan review cost before measured volume, using design-sized reviews per body."""
     fraction = parse_decimal(review_fraction)
@@ -126,7 +163,8 @@ def estimate_calibration(
         raise ValueError("review_fraction must be in [0, 1]")
     if inference_bodies < 0:
         raise ValueError("inference_bodies must be >= 0")
-    if tokens_sold == 0 and hours_sold == 0:
+    hours = parse_decimal(hours_sold)
+    if tokens_sold == 0 and hours == 0:
         raise ValueError("tokens_sold or hours_sold must be positive")
     per_review = cost_per_review_usd(
         model_costs=model_costs,
@@ -139,7 +177,7 @@ def estimate_calibration(
     calibrated = calibrate_from_measured(
         customer_review_cost_usd=total,
         tokens_sold=tokens_sold,
-        hours_sold=hours_sold,
+        hours_sold=hours,
     )
     calibrated["method"] = "estimated"
     calibrated["cost_per_review_usd"] = _cost_str(per_review)
@@ -181,6 +219,15 @@ def review_components_from_ruleset(raw: dict) -> tuple[int, int]:
     return _as_cents(per_1k, "aiuditor.review_per_1k_cents"), _as_cents(
         per_hour, "aiuditor.review_per_hour_cents"
     )
+
+
+def effective_review_cents(override: int | None, ruleset_cents: int) -> int:
+    """Per-pool or per-quote overrides may raise, never lower, the ruleset component."""
+    if override is None:
+        return ruleset_cents
+    if isinstance(override, bool) or not isinstance(override, int) or override < 0:
+        raise ValueError("review override must be a non-negative integer number of cents")
+    return max(ruleset_cents, override)
 
 
 def _as_cents(value: object, label: str) -> int:

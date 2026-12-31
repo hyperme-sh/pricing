@@ -63,7 +63,9 @@ class AiuditorReviewCalibrateIn(_Model):
     method: Literal["measured", "estimated"] = "measured"
     customer_review_cost_usd: str | None = None
     tokens_sold: int = Field(ge=0)
-    hours_sold: int = Field(ge=0)
+    hours_sold: str = Field(
+        description="Hours sold in the calibration window. Fractional values are allowed.",
+    )
     model_costs: dict[str, dict[str, str | int | float]] | None = None
     reviewer_model: str | None = None
     input_tokens_per_review: int = Field(default=2200, ge=0)
@@ -73,7 +75,12 @@ class AiuditorReviewCalibrateIn(_Model):
 
     @model_validator(mode="after")
     def calibration_inputs(self) -> "AiuditorReviewCalibrateIn":
-        if self.tokens_sold == 0 and self.hours_sold == 0:
+        from pricing_core.money import parse_decimal
+
+        hours = parse_decimal(self.hours_sold)
+        if hours < 0:
+            raise ValueError("hours_sold must be >= 0")
+        if self.tokens_sold == 0 and hours <= 0:
             raise ValueError("tokens_sold or hours_sold must be positive")
         if self.method == "measured" and self.customer_review_cost_usd is None:
             raise ValueError("customer_review_cost_usd is required when method is measured")
@@ -95,6 +102,8 @@ class AiuditorReviewCalibrateOut(_Model):
     hours_sold: str
     review_per_1k_cents: int
     review_per_hour_cents: int
+    review_cost_token_share_usd: str | None = None
+    review_cost_hour_share_usd: str | None = None
     cost_per_review_usd: str | None = None
     reviewed_bodies: str | None = None
     review_fraction: str | None = None
@@ -124,6 +133,10 @@ class PoolIn(_Model):
     ema_cents: int | None = Field(default=None, ge=0)
     boost: BoostIn | None = None
     aiuditor_review_per_hour_cents: int | None = Field(default=None, ge=0)
+    reserve_includes_aiuditor_review: bool | None = Field(
+        default=None,
+        description="True when reserve_cents already includes the billed hourly AIuditor component.",
+    )
 
     @model_validator(mode="after")
     def one_supply_form(self) -> "PoolIn":

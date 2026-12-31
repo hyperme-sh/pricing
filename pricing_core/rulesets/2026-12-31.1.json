@@ -58,7 +58,8 @@
       "Hardware cost in the floor is spread over 3 years, assuming the machine is busy between 30% and 70% of the time",
       "When utilization is not supplied, the floor assumes 50% busy",
       "A day-ahead award can move up to a higher choice when the cleared price allows it",
-      "A real-time fill locks its price for up to 24 hours"
+      "A real-time fill locks its price for up to 24 hours",
+      "AIuditor request review cost is included in all per-token and hourly prices, including fallback routes"
     ]
   },
   "aiuditor": {

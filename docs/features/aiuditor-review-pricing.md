@@ -11,7 +11,13 @@ debit ([AIuditor content review](https://github.com/hyperme-sh/docs/blob/main/de
 
 | `method` | Inputs | Output |
 | --- | --- | --- |
-| `measured` | `customer_review_cost_usd` (sum of non-`platform_only` `aiuditor.review` usage), `tokens_sold`, `hours_sold` | `review_per_1k_cents`, `review_per_hour_cents` |
+| `measured` | `customer_review_cost_usd` (sum of non-`platform_only` `aiuditor.review` usage), `tokens_sold`, `hours_sold` (fractional hours allowed) | `review_per_1k_cents`, `review_per_hour_cents`, plus `review_cost_token_share_usd` / `review_cost_hour_share_usd` |
+
+Measured spend is split by reviewed volume, not duplicated on both denominators:
+
+`cost_token = customer_review_cost_usd × tokens_sold / (tokens_sold + hours_sold)` and
+`cost_hour = customer_review_cost_usd × hours_sold / (tokens_sold + hours_sold)` when both are
+positive; a single non-zero sales type receives the full cost.
 | `estimated` | `model_costs` (same shape as Plane `AI_REVIEW_MODEL_COSTS_JSON`), `reviewer_model`, `inference_bodies`, `review_fraction`, plus `tokens_sold` / `hours_sold` | Same, using the design token budget defaults (`2200` input + `150` output per review) |
 
 Publish calibrated `review_per_1k_cents` and `review_per_hour_cents` in a new immutable ruleset under
@@ -19,10 +25,16 @@ Publish calibrated `review_per_1k_cents` and `review_per_hour_cents` in a new im
 
 ## Quotes
 
-- **`POST /v1/token-prices`:** adds grossed-up `aiuditor_review_per_1k_cents` equally to input and
-  output per-1k quotes (`take` applies to the review component the same way as inference).
-- **`POST /v1/floors`** and pool `reserve_cents` on rounds: optional `aiuditor_review_per_hour_cents`
-  (request override or ruleset) increases the reserve after gross-up.
+- **`POST /v1/token-prices`:** strips the billed hourly review component from `reserve_cents` when
+  inferring the inference reference, then adds grossed-up `aiuditor_review_per_1k_cents` equally to
+  input and output per-1k quotes (`take` applies to the review component the same way as inference).
+- **`POST /v1/floors`** and pool reserves: optional `aiuditor_review_per_hour_cents` may raise the
+  ruleset component (`max(ruleset, override)`; omitted or null uses the ruleset). Hourly review is
+  grossed up into the reserve. Round pools may set `reserve_includes_aiuditor_review: true` when
+  `reserve_cents` already came from `/v1/floors` with review baked in; otherwise the engine adds the
+  current billed hourly component to legacy request reserves.
+- **Fallback routes** include the same review components. Public transparency states review cost is
+  included in all per-token and hourly prices, including fallback routes—not only certified pools.
 
 Allowed-model lists do not affect AIuditor; pricing does not model customer model pins for reviews.
 

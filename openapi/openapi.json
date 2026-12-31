@@ -435,9 +435,9 @@
             "title": "Tokens Sold"
           },
           "hours_sold": {
-            "type": "integer",
-            "minimum": 0.0,
-            "title": "Hours Sold"
+            "type": "string",
+            "title": "Hours Sold",
+            "description": "Hours sold in the calibration window. Fractional values are allowed."
           },
           "model_costs": {
             "anyOf": [
@@ -544,6 +544,28 @@
           "review_per_hour_cents": {
             "type": "integer",
             "title": "Review Per Hour Cents"
+          },
+          "review_cost_token_share_usd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Cost Token Share Usd"
+          },
+          "review_cost_hour_share_usd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Cost Hour Share Usd"
           },
           "cost_per_review_usd": {
             "anyOf": [
@@ -1345,6 +1367,18 @@
               }
             ],
             "title": "Aiuditor Review Per Hour Cents"
+          },
+          "reserve_includes_aiuditor_review": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reserve Includes Aiuditor Review",
+            "description": "True when reserve_cents already includes the billed hourly AIuditor component."
           }
         },
         "additionalProperties": false,
