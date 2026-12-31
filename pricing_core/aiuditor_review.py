@@ -9,10 +9,14 @@ Capacity planning uses the token budget in
 ``design/aiuditor-content-review.md`` (about 2,350 tokens per model review)
 and operator model rates in the same shape as Plane ``AI_REVIEW_MODEL_COSTS_JSON``.
 
-Measured split (both sales types in the window):
+Measured split uses reviewed volume, not raw sales counts. Either supply
+per-sales-type measured USD (``customer_review_cost_token_usd`` and
+``customer_review_cost_hour_usd``) or per-sales-type review counts from the
+Plane ``plane_ai_review_usage`` aggregate (``token_review_count``,
+``hourly_review_count``). When only counts and a total are supplied:
 
-    w_token = tokens_sold
-    w_hour  = hours_sold
+    w_token = token_review_count
+    w_hour  = hourly_review_count
     cost_token = customer_review_cost_usd × w_token / (w_token + w_hour)
     cost_hour  = customer_review_cost_usd × w_hour / (w_token + w_hour)
 
@@ -94,23 +98,39 @@ def cost_per_review_usd(
 def _split_measured_cost(
     cost: Decimal,
     *,
-    tokens_sold: int,
-    hours_sold: Decimal,
+    token_review_count: int | None = None,
+    hourly_review_count: int | None = None,
+    cost_token_usd: Decimal | None = None,
+    cost_hour_usd: Decimal | None = None,
 ) -> tuple[Decimal, Decimal]:
     """Allocate review cost by each sales type's share of reviewed volume."""
-    if tokens_sold < 0:
-        raise ValueError("tokens_sold must be >= 0")
-    if hours_sold < 0:
-        raise ValueError("hours_sold must be >= 0")
-    if tokens_sold == 0 and hours_sold == 0:
-        raise ValueError("tokens_sold or hours_sold must be positive")
-    weight_token = Decimal(tokens_sold)
-    if tokens_sold > 0 and hours_sold > 0:
-        total = weight_token + hours_sold
+    if cost_token_usd is not None or cost_hour_usd is not None:
+        if cost_token_usd is None or cost_hour_usd is None:
+            raise ValueError(
+                "customer_review_cost_token_usd and customer_review_cost_hour_usd must both be set"
+            )
+        if cost_token_usd < 0 or cost_hour_usd < 0:
+            raise ValueError("per-sales-type review cost must be >= 0")
+        total_typed = _quantize_cost_usd(cost_token_usd + cost_hour_usd)
+        if total_typed != _quantize_cost_usd(cost) and cost > 0:
+            raise ValueError("per-sales-type review costs must sum to customer_review_cost_usd")
+        return _quantize_cost_usd(cost_token_usd), _quantize_cost_usd(cost_hour_usd)
+    if token_review_count is None and hourly_review_count is None:
+        raise ValueError("token_review_count or hourly_review_count is required")
+    token_reviews = 0 if token_review_count is None else token_review_count
+    hour_reviews = 0 if hourly_review_count is None else hourly_review_count
+    if token_reviews < 0 or hour_reviews < 0:
+        raise ValueError("review counts must be >= 0")
+    if token_reviews == 0 and hour_reviews == 0:
+        raise ValueError("token_review_count or hourly_review_count must be positive")
+    weight_token = Decimal(token_reviews)
+    weight_hour = Decimal(hour_reviews)
+    if token_reviews > 0 and hour_reviews > 0:
+        total = weight_token + weight_hour
         cost_token = _quantize_cost_usd(cost * weight_token / total)
-        cost_hour = _quantize_cost_usd(cost * hours_sold / total)
+        cost_hour = _quantize_cost_usd(cost * weight_hour / total)
         return cost_token, cost_hour
-    if tokens_sold > 0:
+    if token_reviews > 0:
         return _quantize_cost_usd(cost), Decimal(0)
     return Decimal(0), _quantize_cost_usd(cost)
 
@@ -120,13 +140,29 @@ def calibrate_from_measured(
     customer_review_cost_usd: Decimal | str,
     tokens_sold: int,
     hours_sold: Decimal | str | int,
+    token_review_count: int | None = None,
+    hourly_review_count: int | None = None,
+    customer_review_cost_token_usd: Decimal | str | None = None,
+    customer_review_cost_hour_usd: Decimal | str | None = None,
 ) -> dict[str, int | str]:
     """Turn measured ``aiuditor.review`` spend into per-1k and per-hour cost cents."""
     cost = parse_decimal(customer_review_cost_usd)
     if cost < 0:
         raise ValueError("customer_review_cost_usd must be >= 0")
     hours = parse_decimal(hours_sold)
-    cost_token, cost_hour = _split_measured_cost(cost, tokens_sold=tokens_sold, hours_sold=hours)
+    cost_token_usd = (
+        None if customer_review_cost_token_usd is None else parse_decimal(customer_review_cost_token_usd)
+    )
+    cost_hour_usd = (
+        None if customer_review_cost_hour_usd is None else parse_decimal(customer_review_cost_hour_usd)
+    )
+    cost_token, cost_hour = _split_measured_cost(
+        cost,
+        token_review_count=token_review_count,
+        hourly_review_count=hourly_review_count,
+        cost_token_usd=cost_token_usd,
+        cost_hour_usd=cost_hour_usd,
+    )
     review_per_1k_cents = 0
     review_per_hour_cents = 0
     if tokens_sold > 0:
@@ -134,7 +170,7 @@ def calibrate_from_measured(
         review_per_1k_cents = ceil_cents(dollars_per_1k)
     if hours > 0:
         review_per_hour_cents = ceil_cents(cost_hour / hours)
-    return {
+    body: dict[str, int | str] = {
         "customer_review_cost_usd": _cost_str(cost),
         "tokens_sold": str(tokens_sold),
         "hours_sold": dec_str(hours),
@@ -144,6 +180,11 @@ def calibrate_from_measured(
         "review_per_hour_cents": review_per_hour_cents,
         "method": "measured",
     }
+    if token_review_count is not None:
+        body["token_review_count"] = str(token_review_count)
+    if hourly_review_count is not None:
+        body["hourly_review_count"] = str(hourly_review_count)
+    return body
 
 
 def estimate_calibration(
@@ -174,10 +215,20 @@ def estimate_calibration(
     )
     reviewed_bodies = Decimal(inference_bodies) * fraction
     total = _quantize_cost_usd(per_review * reviewed_bodies)
+    reviewed_int = max(int(reviewed_bodies), 1)
+    if tokens_sold > 0 and hours > 0:
+        token_reviews = max(reviewed_int // 2, 1)
+        hourly_reviews = max(reviewed_int - token_reviews, 1)
+    elif tokens_sold > 0:
+        token_reviews, hourly_reviews = reviewed_int, 0
+    else:
+        token_reviews, hourly_reviews = 0, reviewed_int
     calibrated = calibrate_from_measured(
         customer_review_cost_usd=total,
         tokens_sold=tokens_sold,
         hours_sold=hours,
+        token_review_count=token_reviews,
+        hourly_review_count=hourly_reviews,
     )
     calibrated["method"] = "estimated"
     calibrated["cost_per_review_usd"] = _cost_str(per_review)

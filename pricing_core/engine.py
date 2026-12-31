@@ -34,13 +34,13 @@ from pricing_core.floor import fixed_fee_per_hour, quote_floor, reserve_cents
 from pricing_core.hashing import request_hash
 from pricing_core.money import ceil_cents, cents_to_dollars, dec_str, parse_decimal, scale_cents
 from pricing_core.orders import Order, PainState, Rung, apply_pain
-from pricing_core.ruleset import Ruleset, RulesetError, active_version, load_ruleset
+from pricing_core.ruleset import Ruleset, RulesetError, active_version, load_ruleset, with_aiuditor_from_active
 from pricing_core.aiuditor_review import (
     effective_review_cents,
     gross_up_component_cents,
     review_components_from_ruleset,
 )
-from pricing_core.token_pricing import price_per_thousand_cents, reference_cents
+from pricing_core.token_pricing import inference_reference_cents, price_per_thousand_cents
 
 class EngineError(ValueError):
     """The round request is not a valid input for this ruleset."""
@@ -85,11 +85,13 @@ def price_floor(payload: dict, ruleset: Ruleset | None = None) -> dict:
         raise EngineError(str(exc)) from exc
     review_hour_billed = gross_up_component_cents(review_hour_cost, take, processor_pct=processor_pct)
     reserve_with_review = quote["reserve_cents"] + review_hour_billed
+    includes_review = review_hour_billed > 0
     body = {
         "engine_version": ENGINE_VERSION,
         "ruleset_version": rules.version,
         "floor_cents": quote["floor_cents"],
         "reserve_cents": reserve_with_review,
+        "reserve_includes_aiuditor_review": includes_review,
         "floor_usd": dec_str(quote["floor"]),
         "reserve_usd": dec_str(cents_to_dollars(reserve_with_review)),
         "u_used": dec_str(quote["u_used"]),
@@ -214,6 +216,14 @@ def price_aiuditor_review_calibration(payload: dict) -> dict:
                 customer_review_cost_usd=parse_decimal(cost_raw),
                 tokens_sold=tokens_sold,
                 hours_sold=hours_sold,
+                token_review_count=_optional_nonneg_int(payload, "token_review_count"),
+                hourly_review_count=_optional_nonneg_int(payload, "hourly_review_count"),
+                customer_review_cost_token_usd=_optional_decimal_str(
+                    payload, "customer_review_cost_token_usd"
+                ),
+                customer_review_cost_hour_usd=_optional_decimal_str(
+                    payload, "customer_review_cost_hour_usd"
+                ),
             )
         else:
             if "model_costs" not in payload:
@@ -273,10 +283,15 @@ def price_tokens(payload: dict, ruleset: Ruleset | None = None) -> dict:
     reserve = _required_cents(payload, "reserve_cents")
     review_cost_per_1k = _review_per_1k_cost(payload, rules)
     review_hour_billed = gross_up_component_cents(_review_per_hour_cost(payload, rules), take)
-    inference_reserve = reserve
-    if review_hour_billed > 0 and reserve >= review_hour_billed:
-        inference_reserve = reserve - review_hour_billed
-    reference = reference_cents(inference_reserve, base)
+    includes_review = payload.get("reserve_includes_aiuditor_review")
+    if includes_review is not None and not isinstance(includes_review, bool):
+        raise EngineError("reserve_includes_aiuditor_review must be a boolean")
+    reference = inference_reference_cents(
+        reserve,
+        base,
+        review_hour_billed_cents=review_hour_billed,
+        reserve_includes_aiuditor_review=includes_review,
+    )
     try:
         billed = ceil_cents((Decimal(reference) / Decimal(100)) / (Decimal(1) - take))
         u_batch = _optional_decimal(payload, "u_batch", "1")
@@ -931,11 +946,20 @@ def _rules(payload: dict, ruleset: Ruleset | None) -> Ruleset:
         return ruleset
     version = payload.get("ruleset_version")
     try:
+        as_of = _quote_as_of(payload)
         if version not in (None, ""):
-            return load_ruleset(str(version))
-        return load_ruleset(active_version(_as_of(payload.get("round_start"))))
+            pinned = load_ruleset(str(version))
+            return with_aiuditor_from_active(pinned, as_of)
+        return load_ruleset(active_version(as_of))
     except RulesetError as exc:
         raise EngineError(str(exc)) from exc
+
+
+def _quote_as_of(payload: dict) -> datetime:
+    when = payload.get("round_start")
+    if when is not None:
+        return _as_of(when)
+    return datetime.now(timezone.utc)
 
 
 def _as_of(round_start: object) -> datetime:
@@ -1024,6 +1048,21 @@ def _required_nonneg_int(payload: dict, key: str) -> int:
     if value < 0:
         raise EngineError(f"{key} must be >= 0")
     return value
+
+
+def _optional_nonneg_int(payload: dict, key: str) -> int | None:
+    if key not in payload or payload[key] is None:
+        return None
+    return _required_nonneg_int(payload, key)
+
+
+def _optional_decimal_str(payload: dict, key: str) -> str | None:
+    value = payload.get(key)
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, (str, int)):
+        raise EngineError(f"{key} must be a decimal string")
+    return str(value)
 
 
 def _required_nonneg_decimal(payload: dict, key: str) -> Decimal:

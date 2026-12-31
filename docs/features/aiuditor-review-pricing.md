@@ -13,11 +13,14 @@ debit ([AIuditor content review](https://github.com/hyperme-sh/docs/blob/main/de
 | --- | --- | --- |
 | `measured` | `customer_review_cost_usd` (sum of non-`platform_only` `aiuditor.review` usage), `tokens_sold`, `hours_sold` (fractional hours allowed) | `review_per_1k_cents`, `review_per_hour_cents`, plus `review_cost_token_share_usd` / `review_cost_hour_share_usd` |
 
-Measured spend is split by reviewed volume, not duplicated on both denominators:
+Measured spend is split by reviewed volume from the Plane ``plane_ai_review_usage``
+aggregate (per sales type), not by raw ``tokens_sold`` / ``hours_sold``. Supply
+``token_review_count`` and ``hourly_review_count``, or per-type measured USD
+``customer_review_cost_token_usd`` and ``customer_review_cost_hour_usd``. With
+counts:
 
-`cost_token = customer_review_cost_usd × tokens_sold / (tokens_sold + hours_sold)` and
-`cost_hour = customer_review_cost_usd × hours_sold / (tokens_sold + hours_sold)` when both are
-positive; a single non-zero sales type receives the full cost.
+`cost_token = customer_review_cost_usd × token_review_count / (token_review_count + hourly_review_count)`
+(and the symmetric hour share). A single non-zero sales type receives the full cost.
 | `estimated` | `model_costs` (same shape as Plane `AI_REVIEW_MODEL_COSTS_JSON`), `reviewer_model`, `inference_bodies`, `review_fraction`, plus `tokens_sold` / `hours_sold` | Same, using the design token budget defaults (`2200` input + `150` output per review) |
 
 Publish calibrated `review_per_1k_cents` and `review_per_hour_cents` in a new immutable ruleset under
@@ -30,9 +33,13 @@ Publish calibrated `review_per_1k_cents` and `review_per_hour_cents` in a new im
   input and output per-1k quotes (`take` applies to the review component the same way as inference).
 - **`POST /v1/floors`** and pool reserves: optional `aiuditor_review_per_hour_cents` may raise the
   ruleset component (`max(ruleset, override)`; omitted or null uses the ruleset). Hourly review is
-  grossed up into the reserve. Round pools may set `reserve_includes_aiuditor_review: true` when
-  `reserve_cents` already came from `/v1/floors` with review baked in; otherwise the engine adds the
-  current billed hourly component to legacy request reserves.
+  grossed up into the reserve. The floors response sets `reserve_includes_aiuditor_review: true`
+  when that billed component is included. Reuse that flag on token quotes and round pools so
+  inference does not count hourly review twice. Legacy request reserves without the flag still
+  receive the current billed hourly component on rounds.
+- **Pinned rulesets:** a version that omits the `aiuditor` section is upgraded from the ruleset
+  active at `round_start` (or request time) once the review ruleset is effective, so historical
+  replay before that time stays unchanged.
 - **Fallback routes** include the same review components. Public transparency states review cost is
   included in all per-token and hourly prices, including fallback routes—not only certified pools.
 

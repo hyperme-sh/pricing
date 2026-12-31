@@ -145,11 +145,15 @@ def public_lines(raw: dict) -> list[str]:
         lines.append(
             f"A real-time fill locks its price for up to {int(market['lock_hours_max'])} hours"
         )
-    if isinstance(raw.get("aiuditor"), dict):
-        lines.append(
-            "AIuditor request review cost is included in all per-token and hourly prices, "
-            "including fallback routes"
-        )
+    aiuditor = raw.get("aiuditor")
+    if isinstance(aiuditor, dict):
+        per_1k = int(aiuditor.get("review_per_1k_cents", 0) or 0)
+        per_hour = int(aiuditor.get("review_per_hour_cents", 0) or 0)
+        if per_1k > 0 or per_hour > 0:
+            lines.append(
+                "AIuditor request review cost is included in all per-token and hourly prices, "
+                "including fallback routes"
+            )
     return lines
 
 

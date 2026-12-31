@@ -92,6 +92,44 @@ def file_sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def earliest_aiuditor_effective_from(*, root: Path | None = None) -> datetime | None:
+    """When AIuditor review fields first become effective among published rulesets."""
+    directory = root or ruleset_dir()
+    earliest: datetime | None = None
+    for version in PUBLISHED_VERSIONS:
+        path = directory / _PUBLISHED_FILES[version]
+        if not path.is_file():
+            continue
+        loaded = load_ruleset(version, root=directory)
+        if not isinstance(loaded.raw.get("aiuditor"), dict):
+            continue
+        effective = parse_effective_from(loaded.raw["effective_from"])
+        if earliest is None or effective < earliest:
+            earliest = effective
+    return earliest
+
+
+def with_aiuditor_from_active(pinned: Ruleset, as_of: datetime, *, root: Path | None = None) -> Ruleset:
+    """Overlay ``aiuditor`` from the ruleset active at ``as_of`` when a pin omits it."""
+    if isinstance(pinned.raw.get("aiuditor"), dict):
+        return pinned
+    threshold = earliest_aiuditor_effective_from(root=root)
+    if threshold is None or as_of < threshold:
+        return pinned
+    active_name = active_version(as_of, root=root)
+    active = load_ruleset(active_name, root=root)
+    if not isinstance(active.raw.get("aiuditor"), dict):
+        return pinned
+    merged = dict(pinned.raw)
+    merged["aiuditor"] = active.raw["aiuditor"]
+    return Ruleset(
+        version=pinned.version,
+        sha256=pinned.sha256,
+        source=pinned.source,
+        raw=merged,
+    )
+
+
 def active_version(as_of: datetime, *, root: Path | None = None) -> str:
     """Published ruleset in force at ``as_of``.
 

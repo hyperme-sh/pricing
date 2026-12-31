@@ -23,6 +23,25 @@ def reference_cents(reserve_cents: int, base_cents: int) -> int:
     return max(reserve_cents, base_cents)
 
 
+def inference_reference_cents(
+    reserve_cents: int,
+    base_cents: int,
+    *,
+    review_hour_billed_cents: int,
+    reserve_includes_aiuditor_review: bool | None,
+) -> int:
+    """Hourly reference for per-token inference, excluding billed hourly review when marked inclusive."""
+    if review_hour_billed_cents <= 0 or reserve_includes_aiuditor_review is not True:
+        return reference_cents(reserve_cents, base_cents)
+    reserve_adj = reserve_cents
+    if reserve_cents >= review_hour_billed_cents:
+        reserve_adj = reserve_cents - review_hour_billed_cents
+    base_adj = base_cents
+    if base_cents >= reserve_cents and base_cents >= review_hour_billed_cents:
+        base_adj = base_cents - review_hour_billed_cents
+    return reference_cents(reserve_adj, base_adj)
+
+
 def price_per_thousand_cents(
     reference_cents_value: int,
     tokens_per_second: Decimal,

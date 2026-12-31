@@ -62,6 +62,18 @@ class SupplyTierIn(_Model):
 class AiuditorReviewCalibrateIn(_Model):
     method: Literal["measured", "estimated"] = "measured"
     customer_review_cost_usd: str | None = None
+    customer_review_cost_token_usd: str | None = None
+    customer_review_cost_hour_usd: str | None = None
+    token_review_count: int | None = Field(
+        default=None,
+        ge=0,
+        description="Plane aiuditor.review attempts attributed to token sales.",
+    )
+    hourly_review_count: int | None = Field(
+        default=None,
+        ge=0,
+        description="Plane aiuditor.review attempts attributed to hourly sales.",
+    )
     tokens_sold: int = Field(ge=0)
     hours_sold: str = Field(
         description="Hours sold in the calibration window. Fractional values are allowed.",
@@ -84,6 +96,15 @@ class AiuditorReviewCalibrateIn(_Model):
             raise ValueError("tokens_sold or hours_sold must be positive")
         if self.method == "measured" and self.customer_review_cost_usd is None:
             raise ValueError("customer_review_cost_usd is required when method is measured")
+        if self.method == "measured":
+            typed = self.customer_review_cost_token_usd is not None or self.customer_review_cost_hour_usd is not None
+            if not typed:
+                token_reviews = self.token_review_count or 0
+                hour_reviews = self.hourly_review_count or 0
+                if token_reviews == 0 and hour_reviews == 0:
+                    raise ValueError(
+                        "token_review_count or hourly_review_count is required for measured calibration"
+                    )
         if self.method == "estimated":
             if self.model_costs is None:
                 raise ValueError("model_costs is required when method is estimated")
@@ -104,6 +125,8 @@ class AiuditorReviewCalibrateOut(_Model):
     review_per_hour_cents: int
     review_cost_token_share_usd: str | None = None
     review_cost_hour_share_usd: str | None = None
+    token_review_count: str | None = None
+    hourly_review_count: str | None = None
     cost_per_review_usd: str | None = None
     reviewed_bodies: str | None = None
     review_fraction: str | None = None
@@ -191,6 +214,11 @@ class TokenPriceIn(_Model):
     output_tokens_per_second: str
     u_batch: str = "1"
     aiuditor_review_per_1k_cents: int | None = Field(default=None, ge=0)
+    aiuditor_review_per_hour_cents: int | None = Field(default=None, ge=0)
+    reserve_includes_aiuditor_review: bool | None = Field(
+        default=None,
+        description="True when base/reserve already include the billed hourly AIuditor component.",
+    )
 
 
 class FillOut(_Model):
@@ -266,6 +294,10 @@ class FloorOut(_Model):
     ruleset_version: str
     floor_cents: int
     reserve_cents: int
+    reserve_includes_aiuditor_review: bool = Field(
+        default=False,
+        description="True when reserve_cents already includes the billed hourly AIuditor component.",
+    )
     aiuditor_review_per_hour_cents: int = 0
     aiuditor_review_per_hour_billed_cents: int = 0
     floor_usd: str

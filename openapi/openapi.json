@@ -429,6 +429,54 @@
             ],
             "title": "Customer Review Cost Usd"
           },
+          "customer_review_cost_token_usd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Review Cost Token Usd"
+          },
+          "customer_review_cost_hour_usd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Review Cost Hour Usd"
+          },
+          "token_review_count": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token Review Count",
+            "description": "Plane aiuditor.review attempts attributed to token sales."
+          },
+          "hourly_review_count": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hourly Review Count",
+            "description": "Plane aiuditor.review attempts attributed to hourly sales."
+          },
           "tokens_sold": {
             "type": "integer",
             "minimum": 0.0,
@@ -566,6 +614,28 @@
               }
             ],
             "title": "Review Cost Hour Share Usd"
+          },
+          "token_review_count": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token Review Count"
+          },
+          "hourly_review_count": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hourly Review Count"
           },
           "cost_per_review_usd": {
             "anyOf": [
@@ -946,6 +1016,12 @@
           "reserve_cents": {
             "type": "integer",
             "title": "Reserve Cents"
+          },
+          "reserve_includes_aiuditor_review": {
+            "type": "boolean",
+            "title": "Reserve Includes Aiuditor Review",
+            "description": "True when reserve_cents already includes the billed hourly AIuditor component.",
+            "default": false
           },
           "aiuditor_review_per_hour_cents": {
             "type": "integer",
@@ -2025,6 +2101,30 @@
               }
             ],
             "title": "Aiuditor Review Per 1K Cents"
+          },
+          "aiuditor_review_per_hour_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aiuditor Review Per Hour Cents"
+          },
+          "reserve_includes_aiuditor_review": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reserve Includes Aiuditor Review",
+            "description": "True when base/reserve already include the billed hourly AIuditor component."
           }
         },
         "additionalProperties": false,

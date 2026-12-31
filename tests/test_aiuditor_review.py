@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from decimal import Decimal
 
 import pytest
@@ -16,13 +17,16 @@ from pricing_core.aiuditor_review import (
 )
 from pricing_core.engine import EngineError, price_aiuditor_review_calibration, price_floor, price_realtime, price_tokens
 from pricing_core.money import ceil_cents
+from pricing_core.ruleset import load_ruleset, with_aiuditor_from_active
 
 
-def test_calibrate_from_measured_splits_cost_proportionally():
+def test_calibrate_from_measured_splits_cost_by_review_counts():
     out = calibrate_from_measured(
         customer_review_cost_usd=Decimal("10"),
         tokens_sold=100,
         hours_sold=Decimal("100"),
+        token_review_count=100,
+        hourly_review_count=100,
     )
     assert out["review_cost_token_share_usd"] == "5"
     assert out["review_cost_hour_share_usd"] == "5"
@@ -30,11 +34,25 @@ def test_calibrate_from_measured_splits_cost_proportionally():
     assert out["review_per_hour_cents"] == 5
 
 
+def test_calibrate_review_volume_weighting_realistic():
+    """Raw sales counts must not dominate when token sales dwarf hourly sales."""
+    out = calibrate_from_measured(
+        customer_review_cost_usd=Decimal("100"),
+        tokens_sold=1_000_000,
+        hours_sold=Decimal("100"),
+        token_review_count=10_000,
+        hourly_review_count=100,
+    )
+    assert Decimal(out["review_cost_hour_share_usd"]) > Decimal("0.5")
+    assert out["review_per_hour_cents"] >= 1
+
+
 def test_calibrate_accepts_fractional_hours():
     out = calibrate_from_measured(
         customer_review_cost_usd=Decimal("1"),
         tokens_sold=0,
         hours_sold=Decimal("0.25"),
+        hourly_review_count=3,
     )
     assert out["hours_sold"] == "0.25"
     assert out["review_per_hour_cents"] == 400
@@ -99,29 +117,74 @@ def test_token_prices_add_grossed_up_review_component():
     assert base["output_per_1k_cents"] == plain["output_per_1k_cents"] + billed
 
 
-def test_token_prices_do_not_double_count_hourly_review_in_reserve():
-    common = {
-        "loaded_kw": "1",
-        "tariff_per_kwh": "0.1",
-        "overhead": "0",
-        "capex": "100",
-        "take": "0.10",
-        "boost": "1",
+def test_token_inference_excludes_billed_hourly_review_when_reserve_is_marked_inclusive():
+    token_args = {
+        "take": "0",
+        "input_tokens_per_second": "1000",
+        "output_tokens_per_second": "1000",
+        "u_batch": "1",
+        "aiuditor_review_per_hour_cents": 100,
+        "aiuditor_review_per_1k_cents": 50,
         "ruleset_version": "2026-09-25.2",
     }
-    plain_floor = price_floor(common)
-    review_floor = price_floor({**common, "aiuditor_review_per_hour_cents": 10})
-    token_common = {
-        "base_cents": 200,
-        "take": "0.10",
-        "aiuditor_review_per_1k_cents": 5,
-        "input_tokens_per_second": "100",
-        "output_tokens_per_second": "50",
-        "ruleset_version": "2026-09-25.2",
-    }
-    from_plain = price_tokens({**token_common, "reserve_cents": plain_floor["reserve_cents"]})
-    from_review_floor = price_tokens({**token_common, "reserve_cents": review_floor["reserve_cents"]})
-    assert from_plain["input_per_1k_cents"] == from_review_floor["input_per_1k_cents"]
+    inclusive = price_tokens(
+        {
+            **token_args,
+            "base_cents": 360,
+            "reserve_cents": 360,
+            "reserve_includes_aiuditor_review": True,
+        }
+    )
+    exclusive_reference = price_tokens(
+        {
+            **token_args,
+            "base_cents": 260,
+            "reserve_cents": 260,
+            "reserve_includes_aiuditor_review": False,
+        }
+    )
+    omitted_flag = price_tokens(
+        {
+            **token_args,
+            "base_cents": 360,
+            "reserve_cents": 360,
+        }
+    )
+    assert inclusive["reference_cents"] == 260
+    assert inclusive["billed_hour_cents"] == exclusive_reference["billed_hour_cents"]
+    assert inclusive["input_per_1k_cents"] == exclusive_reference["input_per_1k_cents"]
+    assert omitted_flag["reference_cents"] == 360
+    assert omitted_flag["billed_hour_cents"] > inclusive["billed_hour_cents"]
+
+
+def test_token_prices_from_floor_reserve_use_inclusive_marker():
+    floor = price_floor(
+        {
+            "loaded_kw": "1",
+            "tariff_per_kwh": "0.1",
+            "overhead": "0",
+            "capex": "100",
+            "take": "0",
+            "boost": "1",
+            "aiuditor_review_per_hour_cents": 100,
+            "ruleset_version": "2026-09-25.2",
+        }
+    )
+    assert floor["reserve_includes_aiuditor_review"] is True
+    from_floor = price_tokens(
+        {
+            "base_cents": floor["reserve_cents"],
+            "reserve_cents": floor["reserve_cents"],
+            "reserve_includes_aiuditor_review": floor["reserve_includes_aiuditor_review"],
+            "take": "0",
+            "aiuditor_review_per_hour_cents": 100,
+            "aiuditor_review_per_1k_cents": 50,
+            "input_tokens_per_second": "1000",
+            "output_tokens_per_second": "1000",
+            "ruleset_version": "2026-09-25.2",
+        }
+    )
+    assert from_floor["reference_cents"] == floor["reserve_cents"] - floor["aiuditor_review_per_hour_billed_cents"]
 
 
 def test_floor_reserve_includes_review_hour_component():
@@ -159,9 +222,19 @@ def test_calibration_api_measured_with_fractional_hours():
             "customer_review_cost_usd": "2",
             "tokens_sold": 0,
             "hours_sold": "1.5",
+            "hourly_review_count": 4,
         }
     )
     assert body["review_per_hour_cents"] == ceil_cents(Decimal("2") / Decimal("1.5"))
+
+
+def test_pinned_ruleset_upgrades_aiuditor_section_after_effective():
+    pinned = load_ruleset("2026-09-25.2")
+    assert "aiuditor" not in pinned.raw
+    before = with_aiuditor_from_active(pinned, datetime(2026, 10, 1, tzinfo=timezone.utc))
+    assert "aiuditor" not in before.raw
+    after = with_aiuditor_from_active(pinned, datetime(2027, 6, 1, tzinfo=timezone.utc))
+    assert isinstance(after.raw.get("aiuditor"), dict)
 
 
 def test_round_applies_review_to_legacy_request_reserve():
@@ -243,5 +316,11 @@ def test_round_does_not_add_review_to_inclusive_request_reserve():
 def test_calibration_api_rejects_empty_denominators():
     with pytest.raises(EngineError):
         price_aiuditor_review_calibration(
-            {"method": "measured", "tokens_sold": 0, "hours_sold": "0", "customer_review_cost_usd": "1"}
+            {
+                "method": "measured",
+                "tokens_sold": 0,
+                "hours_sold": "0",
+                "customer_review_cost_usd": "1",
+                "hourly_review_count": 1,
+            }
         )
