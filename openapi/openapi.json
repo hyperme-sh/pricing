@@ -488,7 +488,7 @@
               }
             ],
             "title": "Tokens Sold",
-            "description": "Required for measured calibration; optional for estimated."
+            "description": "Required for measured calibration (may be zero when calibrating per-request millicents only). Optional for estimated."
           },
           "hours_sold": {
             "anyOf": [
@@ -500,7 +500,7 @@
               }
             ],
             "title": "Hours Sold",
-            "description": "Hours sold in the calibration window. Required for measured; optional for estimated."
+            "description": "Hours sold in the calibration window. Required for measured (may be zero when calibrating per-request millicents only). Optional for estimated."
           },
           "model_costs": {
             "anyOf": [

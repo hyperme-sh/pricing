@@ -16,6 +16,7 @@ from pricing_core.aiuditor_review import (
     gross_up_component_cents,
     review_pass_through_cents,
     model_costs_from_object,
+    usd_to_millicents,
 )
 from pricing_core.engine import EngineError, price_aiuditor_review_calibration, price_floor, price_realtime, price_tokens
 from pricing_core.money import ceil_cents
@@ -38,14 +39,26 @@ def test_calibrate_from_measured_splits_cost_by_review_counts():
 
 
 def test_measured_per_request_uses_model_review_count_not_all_plane_attempts():
-    """One billed model review plus a deterministic_only attempt must still yield 42 millicents."""
+    """Plane usage rows include deterministic_only; divisor uses model-reviewed count only."""
+    plane_attempts = (
+        {"outcome": "model_review", "cost_usd": Decimal("0.00042")},
+        {"outcome": "deterministic_only", "cost_usd": Decimal(0)},
+    )
+    total_cost = sum(row["cost_usd"] for row in plane_attempts)
+    model_review_count = sum(
+        1 for row in plane_attempts if row["outcome"] == "model_review" and row["cost_usd"] > 0
+    )
+    assert len(plane_attempts) == 2
+    assert model_review_count == 1
     out = calibrate_from_measured(
-        customer_review_cost_usd=Decimal("0.00042"),
-        tokens_sold=1,
+        customer_review_cost_usd=total_cost,
+        tokens_sold=0,
         hours_sold=Decimal(0),
-        token_model_review_count=1,
+        token_model_review_count=model_review_count,
     )
     assert out["review_per_request_millicents"] == 42
+    naive_milli = usd_to_millicents(total_cost / Decimal(len(plane_attempts)))
+    assert naive_milli == 21
 
 
 def test_calibrate_measured_emits_per_request_millicents_from_review_count():
@@ -281,6 +294,19 @@ def test_floor_reserve_includes_review_hour_component():
         }
     )
     assert floor["reserve_cents"] == plain["reserve_cents"] + 5
+
+
+def test_calibration_api_measured_zero_sold_emits_per_request_millicents():
+    body = price_aiuditor_review_calibration(
+        {
+            "method": "measured",
+            "customer_review_cost_usd": "10",
+            "tokens_sold": 0,
+            "hours_sold": "0",
+            "token_model_review_count": 100,
+        }
+    )
+    assert body["review_per_request_millicents"] == 10_000
 
 
 def test_calibration_api_measured_with_fractional_hours():

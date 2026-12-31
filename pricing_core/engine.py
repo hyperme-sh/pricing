@@ -220,8 +220,6 @@ def price_aiuditor_review_calibration(payload: dict) -> dict:
         if method == "measured":
             tokens_sold = _required_nonneg_int(payload, "tokens_sold")
             hours_sold = _required_nonneg_decimal(payload, "hours_sold")
-            if tokens_sold == 0 and hours_sold <= 0:
-                raise EngineError("tokens_sold or hours_sold must be positive")
             cost_raw = payload.get("customer_review_cost_usd")
             if cost_raw is None:
                 raise EngineError("customer_review_cost_usd is required for measured calibration")
@@ -229,11 +227,9 @@ def price_aiuditor_review_calibration(payload: dict) -> dict:
                 customer_review_cost_usd=parse_decimal(cost_raw),
                 tokens_sold=tokens_sold,
                 hours_sold=hours_sold,
-                token_model_review_count=_measured_model_review_count(
-                    payload, "token_model_review_count", "token_review_count"
-                ),
-                hourly_model_review_count=_measured_model_review_count(
-                    payload, "hourly_model_review_count", "hourly_review_count"
+                token_model_review_count=_optional_nonneg_int(payload, "token_model_review_count"),
+                hourly_model_review_count=_optional_nonneg_int(
+                    payload, "hourly_model_review_count"
                 ),
                 customer_review_cost_token_usd=_optional_decimal_str(
                     payload, "customer_review_cost_token_usd"
@@ -1078,13 +1074,6 @@ def _optional_nonneg_int(payload: dict, key: str) -> int | None:
     if key not in payload or payload[key] is None:
         return None
     return _required_nonneg_int(payload, key)
-
-
-def _measured_model_review_count(payload: dict, key: str, legacy_key: str) -> int | None:
-    value = _optional_nonneg_int(payload, key)
-    if value is not None:
-        return value
-    return _optional_nonneg_int(payload, legacy_key)
 
 
 def _optional_decimal_str(payload: dict, key: str) -> str | None:

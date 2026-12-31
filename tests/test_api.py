@@ -124,6 +124,22 @@ def test_floors_require_take_and_ceil_the_jetson_row(client: TestClient):
     assert body["reserve_cents"] >= body["floor_cents"]
 
 
+def test_measured_aiuditor_calibration_http_zero_sold(client: TestClient):
+    response = client.post(
+        "/v1/aiuditor-review/calibrate",
+        json={
+            "method": "measured",
+            "customer_review_cost_usd": "10",
+            "tokens_sold": 0,
+            "hours_sold": "0",
+            "token_model_review_count": 100,
+        },
+        headers=_auth(),
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["review_per_request_millicents"] == 10_000
+
+
 def test_estimated_aiuditor_calibration_http_returns_design_fields(client: TestClient):
     response = client.post(
         "/v1/aiuditor-review/calibrate",
