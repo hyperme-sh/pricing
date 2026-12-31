@@ -40,8 +40,8 @@ def test_wheel_install_loads_the_active_ruleset(tmp_path: Path):
     names = zipfile.ZipFile(wheel).namelist()
     assert "pricing_core/rulesets/2026-09-25.1.json" in names
     assert "pricing_core/rulesets/2026-09-25.2.json" in names
-        assert "pricing_core/rulesets/2026-12-31.1.json" in names
-        assert "pricing_core/rulesets/2026-12-31.2.json" in names
+    assert "pricing_core/rulesets/2026-12-31.1.json" in names
+    assert "pricing_core/rulesets/2026-12-31.2.json" in names
     venv = tmp_path / "venv"
     subprocess.check_call([sys.executable, "-m", "venv", str(venv)])
     pip = venv / "bin" / "pip"
