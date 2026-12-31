@@ -16,6 +16,12 @@ _AIUDITOR_REVIEW_PER_REQUEST_MILLICENTS_DESC = (
     "deterministic_only, cached, or replayed outcomes. Pricing returns this rate; the billing "
     "consumer adds it once per model-reviewed request."
 )
+_PLANE_MODEL_REVIEW_COUNT_DESC = (
+    "Count of Plane aiuditor.review usage rows where a model review ran with positive customer "
+    "cost for this sales type. Excludes deterministic_only, rules-only, cached, and replayed "
+    "outcomes that did not invoke a billed model review."
+)
+
 _AIUDITOR_REVIEW_PER_REQUEST_BILLED_MILLICENTS_DESC = (
     "Billed unit price in thousandths of a cent per model-reviewed request. Equals "
     "aiuditor_review_per_request_millicents (pass-through at cost; no processor fee on per-request "
@@ -77,15 +83,15 @@ class AiuditorReviewCalibrateIn(_Model):
     customer_review_cost_usd: str | None = None
     customer_review_cost_token_usd: str | None = None
     customer_review_cost_hour_usd: str | None = None
-    token_review_count: int | None = Field(
+    token_model_review_count: int | None = Field(
         default=None,
         ge=0,
-        description="Plane aiuditor.review attempts attributed to token sales.",
+        description=_PLANE_MODEL_REVIEW_COUNT_DESC + " Token sales attribution.",
     )
-    hourly_review_count: int | None = Field(
+    hourly_model_review_count: int | None = Field(
         default=None,
         ge=0,
-        description="Plane aiuditor.review attempts attributed to hourly sales.",
+        description=_PLANE_MODEL_REVIEW_COUNT_DESC + " Hourly sales attribution.",
     )
     tokens_sold: int | None = Field(
         default=None,
@@ -134,11 +140,12 @@ class AiuditorReviewCalibrateIn(_Model):
         if self.method == "measured":
             typed = self.customer_review_cost_token_usd is not None or self.customer_review_cost_hour_usd is not None
             if not typed:
-                token_reviews = self.token_review_count or 0
-                hour_reviews = self.hourly_review_count or 0
+                token_reviews = self.token_model_review_count or 0
+                hour_reviews = self.hourly_model_review_count or 0
                 if token_reviews == 0 and hour_reviews == 0:
                     raise ValueError(
-                        "token_review_count or hourly_review_count is required for measured calibration"
+                        "token_model_review_count or hourly_model_review_count is required "
+                        "for measured calibration"
                     )
         return self
 
@@ -158,8 +165,14 @@ class AiuditorReviewCalibrateOut(_Model):
     hours_sold: str | None = None
     review_cost_token_share_usd: str | None = None
     review_cost_hour_share_usd: str | None = None
-    token_review_count: str | None = None
-    hourly_review_count: str | None = None
+    token_model_review_count: str | None = Field(
+        default=None,
+        description=_PLANE_MODEL_REVIEW_COUNT_DESC + " Echoed from measured input.",
+    )
+    hourly_model_review_count: str | None = Field(
+        default=None,
+        description=_PLANE_MODEL_REVIEW_COUNT_DESC + " Echoed from measured input.",
+    )
     cost_per_review_usd: str | None = None
     request_tokens_per_body: str | None = None
     review_fraction: str | None = None

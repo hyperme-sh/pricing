@@ -27,8 +27,8 @@ def test_calibrate_from_measured_splits_cost_by_review_counts():
         customer_review_cost_usd=Decimal("10"),
         tokens_sold=100,
         hours_sold=Decimal("100"),
-        token_review_count=100,
-        hourly_review_count=100,
+        token_model_review_count=100,
+        hourly_model_review_count=100,
     )
     assert out["review_cost_token_share_usd"] == "5"
     assert out["review_cost_hour_share_usd"] == "5"
@@ -37,13 +37,24 @@ def test_calibrate_from_measured_splits_cost_by_review_counts():
     assert out["review_per_hour_cents"] == 5
 
 
+def test_measured_per_request_uses_model_review_count_not_all_plane_attempts():
+    """One billed model review plus a deterministic_only attempt must still yield 42 millicents."""
+    out = calibrate_from_measured(
+        customer_review_cost_usd=Decimal("0.00042"),
+        tokens_sold=1,
+        hours_sold=Decimal(0),
+        token_model_review_count=1,
+    )
+    assert out["review_per_request_millicents"] == 42
+
+
 def test_calibrate_measured_emits_per_request_millicents_from_review_count():
     """$10 over 100 model-reviewed requests → 10_000 millicents per request."""
     out = calibrate_from_measured(
         customer_review_cost_usd=Decimal("10"),
         tokens_sold=0,
         hours_sold=Decimal(0),
-        token_review_count=100,
+        token_model_review_count=100,
     )
     assert out["review_per_request_millicents"] == 10_000
     assert out["review_per_hour_cents"] == 0
@@ -55,8 +66,8 @@ def test_calibrate_review_volume_weighting_realistic():
         customer_review_cost_usd=Decimal("100"),
         tokens_sold=1_000_000,
         hours_sold=Decimal("100"),
-        token_review_count=10_000,
-        hourly_review_count=100,
+        token_model_review_count=10_000,
+        hourly_model_review_count=100,
     )
     assert Decimal(out["review_cost_hour_share_usd"]) > Decimal("0.5")
     assert out["review_per_hour_cents"] >= 1
@@ -67,7 +78,7 @@ def test_calibrate_accepts_fractional_hours():
         customer_review_cost_usd=Decimal("1"),
         tokens_sold=0,
         hours_sold=Decimal("0.25"),
-        hourly_review_count=3,
+        hourly_model_review_count=3,
     )
     assert out["hours_sold"] == "0.25"
     assert out["review_per_hour_cents"] == 400
@@ -279,7 +290,7 @@ def test_calibration_api_measured_with_fractional_hours():
             "customer_review_cost_usd": "2",
             "tokens_sold": 0,
             "hours_sold": "1.5",
-            "hourly_review_count": 4,
+            "hourly_model_review_count": 4,
         }
     )
     assert body["review_per_hour_cents"] == ceil_cents(Decimal("2") / Decimal("1.5"))
@@ -387,15 +398,15 @@ def test_calibrate_rejects_nonzero_per_type_costs_when_total_is_zero():
         )
 
 
-def test_calibrate_rejects_positive_token_cost_with_zero_token_review_count():
-    with pytest.raises(ValueError, match="token_review_count is zero"):
+def test_calibrate_rejects_positive_token_cost_with_zero_token_model_review_count():
+    with pytest.raises(ValueError, match="token_model_review_count is zero"):
         calibrate_from_measured(
             customer_review_cost_usd=Decimal("10"),
             tokens_sold=100,
             hours_sold=Decimal(0),
             customer_review_cost_token_usd=Decimal("10"),
             customer_review_cost_hour_usd=Decimal(0),
-            token_review_count=0,
+            token_model_review_count=0,
         )
 
 
@@ -432,6 +443,6 @@ def test_calibration_api_rejects_empty_denominators():
                 "tokens_sold": 0,
                 "hours_sold": "0",
                 "customer_review_cost_usd": "1",
-                "hourly_review_count": 1,
+                "hourly_model_review_count": 1,
             }
         )

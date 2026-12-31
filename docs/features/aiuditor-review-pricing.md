@@ -10,6 +10,19 @@ actually runs ([AIuditor content review](https://github.com/hyperme-sh/docs/blob
 The flat charge applies **only** when a model review actually runs—not for rules-only,
 `deterministic_only`, cached, or replayed outcomes.
 
+## Plane counts for measured calibration
+
+Measured inputs use **model-reviewed attempts only**, not every Plane usage row:
+
+| Field | Counts |
+| --- | --- |
+| `token_model_review_count` | `plane_ai_review_usage` rows attributed to token sales where a **model** review ran with positive customer cost |
+| `hourly_model_review_count` | Same for hourly sales |
+
+**Exclude** `deterministic_only`, rules-only, cached, and replayed outcomes that did not invoke a
+billed model review. Dividing measured cost by total attempt count (including zero-cost rows)
+understates the unit rate.
+
 ## Calibration
 
 `POST /v1/aiuditor-review/calibrate` (authenticated) turns Plane aggregates into published
@@ -17,14 +30,12 @@ components:
 
 | `method` | Inputs | Output |
 | --- | --- | --- |
-| `measured` | `customer_review_cost_usd` (sum of non-`platform_only` `aiuditor.review` usage), `token_review_count` / `hourly_review_count` (or per-type USD split), `hours_sold` for the hour path | `review_per_request_millicents` (token path), `review_per_hour_cents`, plus cost shares |
+| `measured` | `customer_review_cost_usd` (sum of non-`platform_only` `aiuditor.review` usage), `token_model_review_count` / `hourly_model_review_count`, `hours_sold` for the hour path | `review_per_request_millicents` (token path), `review_per_hour_cents`, plus cost shares |
 | `estimated` | Optional `model_costs` / `reviewer_model` (else gpt-4o-mini list fallback), design overhead `2200` / `150` | `review_per_request_millicents`, `review_per_hour_cents` `0` until reviews/hour is sourced |
 
-Measured spend is split by reviewed volume from the Plane ``plane_ai_review_usage``
-aggregate, not by raw ``tokens_sold``. Supply ``token_review_count`` and
-``hourly_review_count``, or per-type measured USD ``customer_review_cost_token_usd`` and
-``customer_review_cost_hour_usd``. Token-path millicents are half-even
-``cost_token / token_review_count``.
+Measured spend is split by model-reviewed volume from Plane, not by raw ``tokens_sold``.
+Token-path millicents are half-even ``cost_token / token_model_review_count``. Calibration
+**rejects** positive token-attributed cost when `token_model_review_count` is zero.
 
 Estimated calibration uses ``cost_per_review_usd`` with ``complete_flat_usd`` when set (Plane
 shape). Measured calibration **rejects** orphaned split cost and a zero total with non-zero

@@ -12,16 +12,17 @@ and operator model rates in the same shape as Plane ``AI_REVIEW_MODEL_COSTS_JSON
 Measured split uses reviewed volume, not raw sales counts. Either supply
 per-sales-type measured USD (``customer_review_cost_token_usd`` and
 ``customer_review_cost_hour_usd``) or per-sales-type review counts from the
-Plane ``plane_ai_review_usage`` aggregate (``token_review_count``,
-``hourly_review_count``). When only counts and a total are supplied:
+Plane ``plane_ai_review_usage`` aggregate (``token_model_review_count``,
+``hourly_model_review_count`` — model-reviewed attempts only). When only counts
+and a total are supplied:
 
-    w_token = token_review_count
-    w_hour  = hourly_review_count
+    w_token = token_model_review_count
+    w_hour  = hourly_model_review_count
     cost_token = customer_review_cost_usd × w_token / (w_token + w_hour)
     cost_hour  = customer_review_cost_usd × w_hour / (w_token + w_hour)
 
 Token-path measured calibration emits ``review_per_request_millicents`` as
-half-even millicents of ``cost_token / token_review_count``. Per-hour cent
+half-even millicents of ``cost_token / token_model_review_count``. Per-hour cent
 components ceil from ``cost_hour / hours_sold``. A single non-zero sales type
 receives the full cost.
 
@@ -131,12 +132,12 @@ def cost_per_review_usd(
 def _split_measured_cost(
     cost: Decimal,
     *,
-    token_review_count: int | None = None,
-    hourly_review_count: int | None = None,
+    token_model_review_count: int | None = None,
+    hourly_model_review_count: int | None = None,
     cost_token_usd: Decimal | None = None,
     cost_hour_usd: Decimal | None = None,
 ) -> tuple[Decimal, Decimal]:
-    """Allocate review cost by each sales type's share of reviewed volume."""
+    """Allocate review cost by each sales type's share of model-reviewed volume."""
     if cost_token_usd is not None or cost_hour_usd is not None:
         if cost_token_usd is None or cost_hour_usd is None:
             raise ValueError(
@@ -152,14 +153,14 @@ def _split_measured_cost(
         if total_typed != _quantize_cost_usd(cost) and cost > 0:
             raise ValueError("per-sales-type review costs must sum to customer_review_cost_usd")
         return _quantize_cost_usd(cost_token_usd), _quantize_cost_usd(cost_hour_usd)
-    if token_review_count is None and hourly_review_count is None:
-        raise ValueError("token_review_count or hourly_review_count is required")
-    token_reviews = 0 if token_review_count is None else token_review_count
-    hour_reviews = 0 if hourly_review_count is None else hourly_review_count
+    if token_model_review_count is None and hourly_model_review_count is None:
+        raise ValueError("token_model_review_count or hourly_model_review_count is required")
+    token_reviews = 0 if token_model_review_count is None else token_model_review_count
+    hour_reviews = 0 if hourly_model_review_count is None else hourly_model_review_count
     if token_reviews < 0 or hour_reviews < 0:
-        raise ValueError("review counts must be >= 0")
+        raise ValueError("model review counts must be >= 0")
     if token_reviews == 0 and hour_reviews == 0:
-        raise ValueError("token_review_count or hourly_review_count must be positive")
+        raise ValueError("token_model_review_count or hourly_model_review_count must be positive")
     weight_token = Decimal(token_reviews)
     weight_hour = Decimal(hour_reviews)
     if token_reviews > 0 and hour_reviews > 0:
@@ -177,8 +178,8 @@ def calibrate_from_measured(
     customer_review_cost_usd: Decimal | str,
     tokens_sold: int,
     hours_sold: Decimal | str | int,
-    token_review_count: int | None = None,
-    hourly_review_count: int | None = None,
+    token_model_review_count: int | None = None,
+    hourly_model_review_count: int | None = None,
     customer_review_cost_token_usd: Decimal | str | None = None,
     customer_review_cost_hour_usd: Decimal | str | None = None,
 ) -> dict[str, int | str]:
@@ -195,19 +196,20 @@ def calibrate_from_measured(
     )
     cost_token, cost_hour = _split_measured_cost(
         cost,
-        token_review_count=token_review_count,
-        hourly_review_count=hourly_review_count,
+        token_model_review_count=token_model_review_count,
+        hourly_model_review_count=hourly_model_review_count,
         cost_token_usd=cost_token_usd,
         cost_hour_usd=cost_hour_usd,
     )
     review_per_request_millicents = 0
     review_per_hour_cents = 0
-    token_reviews = 0 if token_review_count is None else token_review_count
+    token_reviews = 0 if token_model_review_count is None else token_model_review_count
     if cost_token > 0:
         if token_reviews <= 0:
             raise ValueError(
-                "token-attributed review cost is positive but token_review_count is zero; "
-                "supply token_review_count from Plane plane_ai_review_usage"
+                "token-attributed review cost is positive but token_model_review_count is zero; "
+                "count only Plane aiuditor.review rows where a model review ran (not "
+                "deterministic_only, rules-only, cached, or replayed zero-cost outcomes)"
             )
         per_review_usd = _quantize_cost_usd(cost_token / Decimal(token_reviews))
         review_per_request_millicents = usd_to_millicents(per_review_usd)
@@ -230,10 +232,10 @@ def calibrate_from_measured(
         "review_per_hour_cents": review_per_hour_cents,
         "method": "measured",
     }
-    if token_review_count is not None:
-        body["token_review_count"] = str(token_review_count)
-    if hourly_review_count is not None:
-        body["hourly_review_count"] = str(hourly_review_count)
+    if token_model_review_count is not None:
+        body["token_model_review_count"] = str(token_model_review_count)
+    if hourly_model_review_count is not None:
+        body["hourly_model_review_count"] = str(hourly_model_review_count)
     return body
 
 

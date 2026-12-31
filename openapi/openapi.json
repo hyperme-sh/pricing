@@ -451,7 +451,7 @@
             ],
             "title": "Customer Review Cost Hour Usd"
           },
-          "token_review_count": {
+          "token_model_review_count": {
             "anyOf": [
               {
                 "type": "integer",
@@ -461,10 +461,10 @@
                 "type": "null"
               }
             ],
-            "title": "Token Review Count",
-            "description": "Plane aiuditor.review attempts attributed to token sales."
+            "title": "Token Model Review Count",
+            "description": "Count of Plane aiuditor.review usage rows where a model review ran with positive customer cost for this sales type. Excludes deterministic_only, rules-only, cached, and replayed outcomes that did not invoke a billed model review. Token sales attribution."
           },
-          "hourly_review_count": {
+          "hourly_model_review_count": {
             "anyOf": [
               {
                 "type": "integer",
@@ -474,8 +474,8 @@
                 "type": "null"
               }
             ],
-            "title": "Hourly Review Count",
-            "description": "Plane aiuditor.review attempts attributed to hourly sales."
+            "title": "Hourly Model Review Count",
+            "description": "Count of Plane aiuditor.review usage rows where a model review ran with positive customer cost for this sales type. Excludes deterministic_only, rules-only, cached, and replayed outcomes that did not invoke a billed model review. Hourly sales attribution."
           },
           "tokens_sold": {
             "anyOf": [
@@ -678,7 +678,7 @@
             ],
             "title": "Review Cost Hour Share Usd"
           },
-          "token_review_count": {
+          "token_model_review_count": {
             "anyOf": [
               {
                 "type": "string"
@@ -687,9 +687,10 @@
                 "type": "null"
               }
             ],
-            "title": "Token Review Count"
+            "title": "Token Model Review Count",
+            "description": "Count of Plane aiuditor.review usage rows where a model review ran with positive customer cost for this sales type. Excludes deterministic_only, rules-only, cached, and replayed outcomes that did not invoke a billed model review. Echoed from measured input."
           },
-          "hourly_review_count": {
+          "hourly_model_review_count": {
             "anyOf": [
               {
                 "type": "string"
@@ -698,7 +699,8 @@
                 "type": "null"
               }
             ],
-            "title": "Hourly Review Count"
+            "title": "Hourly Model Review Count",
+            "description": "Count of Plane aiuditor.review usage rows where a model review ran with positive customer cost for this sales type. Excludes deterministic_only, rules-only, cached, and replayed outcomes that did not invoke a billed model review. Echoed from measured input."
           },
           "cost_per_review_usd": {
             "anyOf": [
