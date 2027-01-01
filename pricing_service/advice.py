@@ -8,6 +8,23 @@ from urllib.parse import urlsplit
 from uuid import UUID
 
 
+class ConfigurationError(RuntimeError):
+    """The advice command cannot start with these settings."""
+
+
+def _settings():
+    try:
+        origin = urlsplit(os.getenv("PRICING_AI_SERVICE_URL", ""))
+        if not origin.hostname or origin.scheme != "https" or origin.username is not None or origin.port == 0:
+            raise ValueError
+    except ValueError:
+        raise ConfigurationError("PRICING_AI_SERVICE_URL requires a valid HTTPS URL") from None
+    token = os.getenv("PRICING_AI_SERVICE_TOKEN", "").strip()
+    if not token:
+        raise ConfigurationError("Missing PRICING_AI_SERVICE_TOKEN")
+    return origin, token
+
+
 class PricingAnalysis:
     """One operation. Retain even an unavailable result for subsequent readers."""
 
@@ -25,15 +42,12 @@ class PricingAnalysis:
                 self._requested = True
                 try:
                     self._direction = self._fetch()
-                except (OSError, ValueError, http.client.HTTPException):
+                except (ConfigurationError, OSError, ValueError, http.client.HTTPException):
                     self._direction = None
             return self._direction
 
     def _fetch(self):
-        origin = urlsplit(os.getenv("PRICING_AI_SERVICE_URL", ""))
-        token = os.getenv("PRICING_AI_SERVICE_TOKEN")
-        if not token or not origin.hostname or origin.scheme != "https" or origin.username is not None:
-            return None
+        origin, token = _settings()
         conn = http.client.HTTPSConnection(origin.hostname, origin.port, timeout=5)
         body = {
             "request_id": self._request,
@@ -73,6 +87,10 @@ def main():
     parser.add_argument("current_cents", type=int)
     parser.add_argument("utilization_bps", type=int)
     analysis = PricingAnalysis(**vars(parser.parse_args()))
+    try:
+        _settings()
+    except ConfigurationError as exc:
+        parser.error(str(exc))
     print(json.dumps({"direction": analysis.direction()}))
 
 

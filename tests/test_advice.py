@@ -47,3 +47,39 @@ def test_no_cleartext_bearer(monkeypatch):
         assert PricingAnalysis(uuid4(), uuid4(), "a", 1, 2).direction() is None
         plain.assert_not_called()
         tls.assert_not_called()
+
+
+@pytest.mark.parametrize("setting,value", [
+    ("PRICING_AI_SERVICE_URL", None), ("PRICING_AI_SERVICE_URL", ""),
+    ("PRICING_AI_SERVICE_URL", "http://fixture.invalid"),
+    ("PRICING_AI_SERVICE_URL", "https://fixture.invalid:bad"),
+    ("PRICING_AI_SERVICE_TOKEN", None), ("PRICING_AI_SERVICE_TOKEN", " "),
+])
+def test_command_configuration(monkeypatch, capsys, setting, value):
+    from pricing_service.advice import main
+
+    monkeypatch.setenv("PRICING_AI_SERVICE_URL", "https://fixture.invalid")
+    monkeypatch.setenv("PRICING_AI_SERVICE_TOKEN", "fixture")
+    if value is None:
+        monkeypatch.delenv(setting)
+    else:
+        monkeypatch.setenv(setting, value)
+    with patch("sys.argv", ["advice", str(uuid4()), str(uuid4()), "a", "1", "2"]), \
+            patch("pricing_service.advice.http.client.HTTPSConnection") as connect:
+        with pytest.raises(SystemExit) as error:
+            main()
+        assert error.value.code != 0
+        output = capsys.readouterr()
+        assert setting in output.err and not output.out
+        connect.assert_not_called()
+
+
+def test_command_timeout(monkeypatch, capsys):
+    from pricing_service.advice import main
+
+    monkeypatch.setenv("PRICING_AI_SERVICE_URL", "https://fixture.invalid")
+    monkeypatch.setenv("PRICING_AI_SERVICE_TOKEN", "fixture")
+    with patch("sys.argv", ["advice", str(uuid4()), str(uuid4()), "a", "1", "2"]), \
+            patch("pricing_service.advice.http.client.HTTPSConnection", side_effect=TimeoutError):
+        main()
+    assert json.loads(capsys.readouterr().out) == {"direction": None}

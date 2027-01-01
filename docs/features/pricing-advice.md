@@ -14,3 +14,4 @@ null. The command never edits prices, published rulesets or quotes. Existing
 HTTP routes never call the advice client.
 
 PRICING_AI_SERVICE_URL must use HTTPS.
+The command names missing settings or an invalid URL on stderr and exits nonzero. A service failure returns a null direction.
