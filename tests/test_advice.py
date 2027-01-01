@@ -32,7 +32,11 @@ def test_background_analysis(monkeypatch, case):
         method, path, body, headers = conn.request.call_args.args
         assert (method, path) == ("POST", "/internal/v1/decisions")
         assert headers["Authorization"] == "Bearer fixture" and headers["X-Tenant-ID"] == str(tenant)
-        assert json.loads(body)["decision_class"] == "decision.pricing_advice"
+        payload = json.loads(body)
+        assert payload["decision_class"] == "decision.pricing_advice"
+        assert payload["request_id"] == str(request)
+        assert payload["subject"] == {"tenant_id": str(tenant)}
+        assert set(payload) == {"request_id", "subject", "decision_class", "input"}
 
 
 def test_no_cleartext_bearer(monkeypatch):
