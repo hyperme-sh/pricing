@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -102,6 +103,7 @@ def test_floors_require_take_and_ceil_the_jetson_row(client: TestClient):
     ok = client.post(
         "/v1/floors",
         json={
+            "ruleset_version": "2026-09-25.2",
             "loaded_kw": "0.070",
             "tariff_per_kwh": "0.1834",
             "overhead": "1.05",
@@ -165,7 +167,18 @@ def test_estimated_aiuditor_calibration_http_returns_design_fields(client: TestC
     assert body["review_per_1k_millicents"] == 0
 
 
-def test_realtime_day_ahead_and_rulesets(client: TestClient):
+def test_ruleset_rollover(client: TestClient, monkeypatch: pytest.MonkeyPatch):
+    for instant, expected in [
+        (datetime(2026, 12, 31, 23, 59, 59, tzinfo=UTC), "2026-09-25.2"),
+        (datetime(2027, 1, 1, tzinfo=UTC), "2026-12-31.3"),
+    ]:
+        monkeypatch.setattr("pricing_service.app.utc_now", lambda now=instant: now)
+        assert client.get("/v1/rulesets").json()["default"] == expected
+        assert client.get("/v1/rulesets/active").json()["version"] == expected
+
+
+def test_realtime_day_ahead_and_rulesets(client: TestClient, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr("pricing_service.app.utc_now", lambda: datetime(2026, 10, 1, tzinfo=UTC))
     realtime = client.post("/v1/rounds/realtime", json=_round(day_ahead=False), headers=_auth())
     assert realtime.status_code == 200, realtime.text
     body = realtime.json()

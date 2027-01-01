@@ -51,9 +51,10 @@ def test_wheel_install_loads_the_active_ruleset(tmp_path: Path):
         "import os\n"
         "os.environ.pop('PRICING_RULESET_DIR', None)\n"
         "os.chdir('/tmp')\n"
-        "from pricing_core.ruleset import load_ruleset\n"
+        "from datetime import UTC, datetime\n"
+        "from pricing_core.ruleset import active_version, load_ruleset\n"
         "rules = load_ruleset()\n"
-        "assert rules.version == '2026-09-25.2', rules.version\n"
+        "assert rules.version == active_version(datetime.now(UTC)), rules.version\n"
         "assert rules.market['lock_hours_max'] == 24\n"
     )
     env = os.environ.copy()
